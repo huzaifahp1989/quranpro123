@@ -298,6 +298,13 @@ export default function QuranReader() {
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [currentVerse, mode, isAudioPlaying, settings.autoScrollToPlaying]);
 
+  // Auto-minimize the player whenever audio is playing so the expanded panel
+  // never covers the ayat being listened to. The user can still expand it
+  // manually; it stays expanded until playback state changes again.
+  useEffect(() => {
+    if (isAudioPlaying) setPlayerMinimized(true);
+  }, [isAudioPlaying]);
+
   const openNoteEditor = (ayah: number) => {
     const existing = noteFor(selectedSurah, ayah);
     setNoteTarget(ayah);
