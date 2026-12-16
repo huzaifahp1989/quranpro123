@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Play, Pause, Volume2, Zap, RotateCcw, BookOpen } from "lucide-react";
+import { Loader2, Play, Pause, Volume2, Zap, RotateCcw, BookOpen, PartyPopper } from "lucide-react";
 import { TopNav } from "@/components/TopNav";
 import { VoiceRecognitionButton } from "@/components/VoiceRecognitionButton";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Surah, VerseWithTranslations, availableReciters, allJuz } from "@shared/schema";
 import { useVoiceRecognition } from "@/hooks/use-voice-recognition";
+import { playTranslationAudio } from "@/lib/speech";
+import confetti from "canvas-confetti";
 
 export default function MemoQuran() {
   const [mode, setMode] = useState<'surah' | 'juz'>('surah');
@@ -45,6 +47,10 @@ export default function MemoQuran() {
   const indexRef = useRef<Map<string, { surah: number; ayah: number }[]>>(new Map());
   const [tajweedOn, setTajweedOn] = useState(true);
   const [qiraat, setQiraat] = useState<'Hafs' | 'Warsh' | 'Qaloon' | 'Bayn'>("Hafs");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastScore, setLastScore] = useState<number | null>(null);
+  const [showConfetti, setShowConfetti] = useState(false);
+  
   const isMobileDevice = useMemo(() => {
     const ua = navigator.userAgent || navigator.vendor || (window as any).opera || "";
     const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
@@ -591,6 +597,30 @@ export default function MemoQuran() {
 
     const res = alignAndDetect(current.ayah?.text || "", spoken);
     setWordStatuses(res.statuses);
+    
+    // Calculate score and provide feedback
+    const correctWords = res.statuses.filter(s => s.status === 'ok').length;
+    const totalWords = res.statuses.length;
+    const score = totalWords > 0 ? Math.round((correctWords / totalWords) * 100) : 0;
+    
+    setLastScore(score);
+    if (score >= 80) {
+      setFeedback("Excellent! Ma sha Allah!");
+      if (!showConfetti) {
+        setShowConfetti(true);
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+        setTimeout(() => setShowConfetti(false), 3000);
+      }
+    } else if (score >= 50) {
+      setFeedback("Good effort! Keep practicing.");
+    } else {
+      setFeedback("Try again, you can do it!");
+    }
+
     const surahNum = current.ayah.surah?.number || selectedSurah;
     const ayahNum = current.ayah.numberInSurah;
     for (const st of res.statuses) {
@@ -1190,6 +1220,15 @@ export default function MemoQuran() {
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3 pt-4">
+                    {feedback && (
+                      <div className={`p-3 rounded-md text-center font-bold animate-in fade-in slide-in-from-top-2 ${
+                        feedback.includes("Excellent") ? "bg-green-100 text-green-800 border border-green-200" :
+                        feedback.includes("Good") ? "bg-blue-100 text-blue-800 border border-blue-200" :
+                        "bg-orange-100 text-orange-800 border border-orange-200"
+                      }`}>
+                        {feedback} {lastScore !== null && <span className="text-sm font-normal block mt-1">Score: {lastScore}%</span>}
+                      </div>
+                    )}
                     {verseRange[currentVerseIndex] && (
                       <div className="text-center space-y-3 bg-muted/50 p-4 rounded-md">
                         <p className="font-arabic dir-rtl text-xl sm:text-3xl leading-loose break-words">{verseRange[currentVerseIndex].ayah?.text}</p>
@@ -1199,7 +1238,16 @@ export default function MemoQuran() {
                           <p className="text-xs text-muted-foreground font-semibold">Ayah {currentVerseIndex + startVerse}</p>
                         )}
                         {verseRange[currentVerseIndex].urduTranslation && <p className="text-xs text-foreground/80 mt-2">{verseRange[currentVerseIndex].urduTranslation.text}</p>}
-                        {verseRange[currentVerseIndex].englishTranslation && <p className="text-xs text-foreground/70 mt-2">{verseRange[currentVerseIndex].englishTranslation.text}</p>}
+                        {verseRange[currentVerseIndex].englishTranslation && (
+                          <div className="flex items-center justify-center gap-2 mt-2">
+                            <p className="text-xs text-foreground/70">{verseRange[currentVerseIndex].englishTranslation.text}</p>
+                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => {
+                              playTranslationAudio(verseRange[currentVerseIndex].ayah.number, 'en', verseRange[currentVerseIndex].englishTranslation!.text);
+                            }}>
+                              <Volume2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </CardContent>
@@ -1289,6 +1337,13 @@ export default function MemoQuran() {
           </TabsContent>
         </Tabs>
       </main>
+      {showConfetti && (
+        <div className="fixed inset-0 pointer-events-none flex items-center justify-center z-50 bg-black/5">
+          <div className="animate-bounce p-8 rounded-full bg-white dark:bg-zinc-800 shadow-2xl">
+            <PartyPopper className="w-16 h-16 text-yellow-500" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

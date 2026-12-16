@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
+import { useProgress } from "@/hooks/use-progress";
 
 // Map Arabic letters to audio filenames
 const letterAudioMap: { [key: string]: string } = {
@@ -330,7 +331,8 @@ const lessons: Lesson[] = [
 
 export function EnhancedQaidah() {
   const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(lessons[0]);
-  const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set());
+  const { progress, addQaidahLesson, addPracticeSession, achievements, issueCertificate } = useProgress();
+  const completedLessons = new Set<string>(progress.qaidahCompletedLessons);
   const [selectedLetter, setSelectedLetter] = useState<Letter | null>(letters[0]);
   const [selectedWord, setSelectedWord] = useState<QuranicWord>(quranicWords[0]);
   const [selectedDifficultWord, setSelectedDifficultWord] = useState<DifficultWord>(difficultWords[0]);
@@ -346,9 +348,7 @@ export function EnhancedQaidah() {
   }, []);
 
   const markLessonComplete = (lessonId: string) => {
-    const newCompleted = new Set(completedLessons);
-    newCompleted.add(lessonId);
-    setCompletedLessons(newCompleted);
+    addQaidahLesson(lessonId);
   };
 
   const playLetterSound = (letter: string) => {
@@ -388,7 +388,7 @@ export function EnhancedQaidah() {
     }
   };
 
-  const progress = (completedLessons.size / lessons.length) * 100;
+  const progressPct = (completedLessons.size / lessons.length) * 100;
 
   return (
     <div className="space-y-6">
@@ -402,7 +402,17 @@ export function EnhancedQaidah() {
             <span>Your Progress</span>
             <span className="font-semibold">{completedLessons.size} of {lessons.length} lessons</span>
           </div>
-          <Progress value={progress} className="h-2" />
+          <Progress value={progressPct} className="h-2" />
+          {achievements.length > 0 && (
+            <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {achievements.map((a) => (
+                <div key={a.id} className="px-2 py-1 text-xs rounded border">
+                  <span className="font-semibold">{a.title}</span>
+                  <span className="block text-muted-foreground">{a.description}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -494,6 +504,15 @@ export function EnhancedQaidah() {
                       data-testid={`button-complete-${selectedLesson.id}`}
                     >
                       Mark as Complete
+                    </Button>
+                  )}
+                  {completedLessons.size === lessons.length && (
+                    <Button
+                      onClick={() => issueCertificate("qaidah")}
+                      className="w-full"
+                      data-testid="button-issue-qaidah-certificate"
+                    >
+                      Generate Certificate
                     </Button>
                   )}
                 </CardContent>
@@ -615,7 +634,7 @@ export function EnhancedQaidah() {
                 </div>
               </div>
 
-              <Button className="w-full gap-2" data-testid="button-start-practice">
+              <Button className="w-full gap-2" data-testid="button-start-practice" onClick={() => addPracticeSession()}>
                 <Play className="w-4 h-4" />
                 Start Interactive Practice
               </Button>

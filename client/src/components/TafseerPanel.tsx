@@ -73,7 +73,7 @@ export function TafseerPanel({
 
       <div
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 transition-all duration-300 ease-in-out",
+          "fixed bottom-0 left-1/2 z-50 w-full max-w-[480px] -translate-x-1/2 transition-all duration-300 ease-in-out",
           isOpen ? "translate-y-0" : "translate-y-full"
         )}
       >

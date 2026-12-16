@@ -2,7 +2,13 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import axios from "axios";
 import { storage } from "./storage";
-import { insertBookmarkSchema } from "@shared/schema";
+import { 
+  insertBookmarkSchema,
+  insertRecitationAttemptSchema,
+  insertUserProgressSchema,
+  insertQuizResultSchema,
+  insertDailyChallengeSchema
+} from "@shared/schema";
 import { randomUUID } from "crypto";
 
 const ALQURAN_CLOUD_API = "http://api.alquran.cloud/v1";
@@ -21,6 +27,152 @@ function getFromCache(key: string) {
 
 function setCache(key: string, data: any) {
   cache.set(key, { data, timestamp: Date.now() });
+}
+
+// ---------- Full-Quran search index (Arabic + English + Urdu) ----------
+interface SearchAyah {
+  s: number;      // surah number
+  sn: string;     // surah Arabic name
+  sen: string;    // surah English name
+  set?: string;   // surah English name translation
+  a: number;      // ayah number within surah
+  ar: string;     // Arabic (Uthmani) text
+  en: string;     // English translation
+  ur: string;     // Urdu translation
+}
+
+function normalizeArabicForSearch(text: string): string {
+  return (text || "")
+    .replace(/[\u064B-\u0652]/g, "") // diacritics / tashkeel
+    .replace(/[\u0640\u061C\u200E\u200F]/g, "") // tatweel + directional marks
+    .replace(/[ًٌٍَُِّْ]/g, "") // harakat
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ئ/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ء/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeLatinForSearch(text: string): string {
+  return (text || "")
+    .toLowerCase()
+    // keep word chars, whitespace and Arabic-script ranges; drop other punctuation
+    .replace(/[^\w\s\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function wordPresent(hayRaw: string, words: string[]): boolean {
+  if (!words.length) return false;
+  const hayWords = hayRaw.split(/\s+/);
+  return words.every((w) => hayWords.some((hw) => hw === w || hw.startsWith(w) || w.startsWith(hw)));
+}
+
+function scoreField(hayRaw: string, nq: string, words: string[], wordOnly: boolean): number {
+  if (!nq || !hayRaw) return 0;
+  if (hayRaw === nq) return 1;
+  if (wordOnly) return words.length && wordPresent(hayRaw, words) ? 0.8 : 0;
+  if (hayRaw.includes(nq)) return 0.95;
+  if (hayRaw.startsWith(nq)) return 0.9;
+  if (!words.length) return 0;
+  const hayWords = hayRaw.split(/\s+/);
+  let exact = 0;
+  let partial = 0;
+  for (const w of words) {
+    if (hayWords.includes(w)) exact++;
+    else if (hayWords.some((hw) => hw.startsWith(w) || w.startsWith(hw))) partial++;
+  }
+  return (exact / words.length) * 0.8 + (partial / words.length) * 0.4;
+}
+
+// Curated topics → keyword expansions used by topic search.
+const SEARCH_TOPICS: { id: string; label: string; keywords: string[] }[] = [
+  { id: "patience", label: "Patience (Sabr)", keywords: ["patience", "patient", "perseverance", "steadfast", "endure", "sabr"] },
+  { id: "charity", label: "Charity & Alms", keywords: ["charity", "alms", "almsgiving", "zakat", "spend", "spending in the way", "give"] },
+  { id: "prayer", label: "Prayer (Salah)", keywords: ["prayer", "pray", "salah", "prostrate", "bow", "establish prayer"] },
+  { id: "fasting", label: "Fasting (Sawm)", keywords: ["fast", "fasting", "ramadan", "sawm"] },
+  { id: "mercy", label: "Mercy & Forgiveness", keywords: ["mercy", "merciful", "compassion", "forgiving", "forgiveness", "pardon"] },
+  { id: "paradise", label: "Paradise", keywords: ["paradise", "gardens", "jannah", "garden beneath", "bliss"] },
+  { id: "hellfire", label: "Hellfire", keywords: ["hell", "hellfire", "jahannam", "blazing", "punishment"] },
+  { id: "prophets", label: "Prophets & Messengers", keywords: ["prophet", "messenger", "abraham", "moses", "jesus", "noah", "muhammad", "joseph"] },
+  { id: "angels", label: "Angels", keywords: ["angel", "angels", "gabriel", "jibreel"] },
+  { id: "resurrection", label: "Resurrection & Judgment", keywords: ["resurrection", "day of judgment", "hereafter", "reckoning", "account"] },
+  { id: "creation", label: "Creation", keywords: ["created", "creation", "heavens and the earth", "creator", "created the heavens"] },
+  { id: "knowledge", label: "Knowledge & Wisdom", keywords: ["knowledge", "know", "wisdom", "learn", "understanding"] },
+  { id: "justice", label: "Justice", keywords: ["justice", "just", "equity", "wrongdoing", "oppression"] },
+  { id: "parents", label: "Parents & Family", keywords: ["parents", "father", "mother", "kindred", "family"] },
+  { id: "orphans", label: "Orphans & the Needy", keywords: ["orphan", "orphans", "needy", "poor", "destitute"] },
+  { id: "gratitude", label: "Gratitude", keywords: ["grateful", "thankful", "gratitude", "thanks", "thanksgiving"] },
+  { id: "marriage", label: "Marriage", keywords: ["marriage", "wives", "spouses", "marry", "wife"] },
+  { id: "jesus", label: "Jesus & Mary", keywords: ["jesus", "messiah", "mary", "son of mary"] },
+  { id: "moses", label: "Moses & Pharaoh", keywords: ["moses", "pharaoh", "children of israel", "israelites"] },
+  { id: "charity-reward", label: "Reward & Recompense", keywords: ["reward", "recompense", "rewarded", "paradise as reward"] },
+];
+
+let searchCorpus: SearchAyah[] | null = null;
+let searchIndexPromise: Promise<SearchAyah[]> | null = null;
+
+async function fetchEdition(edition: string): Promise<Map<string, string>> {
+  const response = await axios.get(`${ALQURAN_CLOUD_API}/quran/${edition}`, { timeout: 30000 });
+  const map = new Map<string, string>();
+  if (response.data?.code !== 200 || !response.data?.data?.surahs) {
+    throw new Error(`Failed to fetch edition ${edition}`);
+  }
+  for (const surah of response.data.data.surahs) {
+    for (const ayah of surah.ayahs) {
+      map.set(`${surah.number}:${ayah.numberInSurah}`, ayah.text || "");
+    }
+  }
+  return map;
+}
+
+// Build the search index once (single-flight) from bulk edition downloads.
+async function buildSearchIndex(): Promise<SearchAyah[]> {
+  if (searchCorpus) return searchCorpus;
+  if (searchIndexPromise) return searchIndexPromise;
+
+  searchIndexPromise = (async () => {
+    const startTime = Date.now();
+    // Arabic is required; translations degrade gracefully if unavailable.
+    const arResp = await axios.get(`${ALQURAN_CLOUD_API}/quran/quran-uthmani`, { timeout: 30000 });
+    if (arResp.data?.code !== 200 || !arResp.data?.data?.surahs) {
+      throw new Error("Failed to fetch Arabic Quran for search index");
+    }
+    const [enMap, urMap] = await Promise.all([
+      fetchEdition("en.sahih").catch(() => new Map<string, string>()),
+      fetchEdition("ur.jalandhry").catch(() => new Map<string, string>()),
+    ]);
+
+    const corpus: SearchAyah[] = [];
+    for (const surah of arResp.data.data.surahs) {
+      for (const ayah of surah.ayahs) {
+        const key = `${surah.number}:${ayah.numberInSurah}`;
+        corpus.push({
+          s: surah.number,
+          sn: surah.name,
+          sen: surah.englishName,
+          set: surah.englishNameTranslation,
+          a: ayah.numberInSurah,
+          ar: ayah.text || "",
+          en: enMap.get(key) || "",
+          ur: urMap.get(key) || "",
+        });
+      }
+    }
+    searchCorpus = corpus;
+    console.log(`🔎 Search index ready: ${corpus.length} ayahs in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+    return corpus;
+  })();
+
+  try {
+    return await searchIndexPromise;
+  } catch (err) {
+    searchIndexPromise = null; // allow retry on next request
+    throw err;
+  }
 }
 
 // Pre-load entire Quran into cache for instant voice search
@@ -126,6 +278,113 @@ async function preloadQuranData() {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Proxy for Quran audio to handle CORS and mixed content issues
+  app.get("/quran-audio/*", async (req, res) => {
+    try {
+      const path = req.params[0];
+      const targetUrl = `https://cdn.islamic.network/quran/audio/${path}`;
+      
+      const response = await axios({
+        method: 'get',
+        url: targetUrl,
+        responseType: 'stream'
+      });
+
+      // Forward headers
+      if (response.headers['content-type']) {
+        res.setHeader('content-type', response.headers['content-type']);
+      }
+      if (response.headers['content-length']) {
+        res.setHeader('content-length', response.headers['content-length']);
+      }
+
+      response.data.pipe(res);
+    } catch (error) {
+      // console.error('Audio proxy error:', error);
+      res.status(500).send('Audio fetch failed');
+    }
+  });
+
+  app.get("/api/juz/:juzNumber/:reciterEdition", async (req, res) => {
+    try {
+      const { juzNumber, reciterEdition } = req.params;
+      const n = parseInt(juzNumber);
+      if (isNaN(n) || n < 1 || n > 30) {
+        return res.status(400).json({ error: "Invalid juz number. Must be between 1 and 30" });
+      }
+
+      const ar = await axios.get(`${ALQURAN_CLOUD_API}/juz/${n}/quran-uthmani`);
+      const en = await axios.get(`${ALQURAN_CLOUD_API}/juz/${n}/en.sahih`);
+      const ur = await axios.get(`${ALQURAN_CLOUD_API}/juz/${n}/ur.jalandhry`);
+
+      if (ar.data.code !== 200 || en.data.code !== 200 || ur.data.code !== 200) {
+        return res.status(500).json({ error: "Failed to fetch juz data" });
+      }
+
+      const arAyahs: any[] = ar.data.data.ayahs || [];
+      const enMap = new Map<number, any>();
+      const urMap = new Map<number, any>();
+      for (const e of en.data.data.ayahs || []) enMap.set(e.number, e);
+      for (const u of ur.data.data.ayahs || []) urMap.set(u.number, u);
+
+      let audioMap = new Map<number, string>();
+      try {
+        const audio = await axios.get(`${ALQURAN_CLOUD_API}/juz/${n}/${reciterEdition}`);
+        if (audio.data.code === 200) {
+          for (const a of audio.data.data.ayahs || []) {
+            const url = (a.audio || "").replace(/^http:\/\//, "https://");
+            audioMap.set(a.number, url);
+          }
+        }
+      } catch {}
+
+      if (audioMap.size === 0) {
+        const groups = new Map<number, number[]>();
+        for (const a of arAyahs) {
+          const s = a.surah.number;
+          const arr = groups.get(s) || [];
+          arr.push(a.numberInSurah);
+          groups.set(s, arr);
+        }
+        await Promise.all(Array.from(groups.keys()).map(async (s) => {
+          try {
+            const surahAudio = await axios.get(`${ALQURAN_CLOUD_API}/surah/${s}/editions/${reciterEdition}`);
+            if (surahAudio.data.code === 200 && surahAudio.data.data?.[1]?.ayahs) {
+              for (const a of surahAudio.data.data[1].ayahs) {
+                const url = (a.audio || "").replace(/^http:\/\//, "https://");
+                audioMap.set(a.number, url);
+              }
+            }
+          } catch {}
+        }));
+      }
+
+      const verses = arAyahs.map((a) => {
+        const enT = enMap.get(a.number);
+        const urT = urMap.get(a.number);
+        return {
+          ayah: {
+            number: a.number,
+            numberInSurah: a.numberInSurah,
+            text: a.text,
+            audio: audioMap.get(a.number) || "",
+            surah: {
+              number: a.surah.number,
+              name: a.surah.name,
+              englishName: a.surah.englishName,
+            },
+          },
+          urduTranslation: urT ? { text: urT.text || "", language: "Urdu", translator: "Fateh Muhammad Jalandhry" } : undefined,
+          englishTranslation: enT ? { text: enT.text || "", language: "English", translator: "Sahih International" } : undefined,
+        };
+      });
+
+      res.json(verses);
+    } catch (error: any) {
+      const status = error.response?.status || 500;
+      res.status(status).json({ error: "Failed to load Juz" });
+    }
+  });
   
   // Get all Surahs (chapters)
   app.get("/api/surahs", async (req, res) => {
@@ -423,6 +682,127 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // List curated topics available for topic search
+  app.get("/api/search/topics", (_req, res) => {
+    res.json({
+      topics: SEARCH_TOPICS.map((t) => ({ id: t.id, label: t.label })),
+    });
+  });
+
+  // Full-Quran search across Arabic text, English/Urdu translations, words and topics.
+  // Returns ALL ranked matches (not just the best one).
+  app.post("/api/search", async (req, res) => {
+    try {
+      const { query, types, limit } = req.body || {};
+
+      if (!query || typeof query !== "string" || query.trim().length < 2) {
+        return res.status(400).json({ error: "Search query must be at least 2 characters" });
+      }
+
+      const selected: string[] = Array.isArray(types) && types.length
+        ? types
+        : ["arabic", "translation", "word", "topic"];
+      const maxResults = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
+
+      const corpus = await buildSearchIndex();
+
+      const rawQuery = query.trim();
+      const nqAr = normalizeArabicForSearch(rawQuery);
+      const nqEn = normalizeLatinForSearch(rawQuery);
+      const arWords = nqAr.split(/\s+/).filter((w) => w.length > 1);
+      const enWords = nqEn.split(/\s+/).filter((w) => w.length > 1);
+
+      // Topic expansion: figure out which curated topics the query refers to.
+      const topicMatches: { label: string; words: string[] }[] = [];
+      if (selected.includes("topic")) {
+        for (const t of SEARCH_TOPICS) {
+          const hit =
+            nqEn === t.id ||
+            nqEn.includes(t.id) ||
+            t.label.toLowerCase().includes(nqEn) ||
+            t.keywords.some((k) => nqEn.includes(k));
+          if (hit) topicMatches.push({ label: t.label, words: [t.id, ...t.keywords] });
+        }
+      }
+
+      const searchArabic = selected.includes("arabic") || selected.includes("word");
+      const wordOnly = selected.includes("word") && !selected.includes("arabic");
+
+      const results: any[] = [];
+      for (const item of corpus) {
+        let score = 0;
+        const matched: string[] = [];
+
+        if (searchArabic) {
+          const na = normalizeArabicForSearch(item.ar);
+          const s = scoreField(na, nqAr, arWords, wordOnly);
+          if (s > 0) {
+            score = Math.max(score, s);
+            matched.push("arabic");
+          }
+        }
+
+        if (selected.includes("translation")) {
+          const se = scoreField(normalizeLatinForSearch(item.en), nqEn, enWords, false);
+          const su = scoreField(normalizeLatinForSearch(item.ur), nqEn, enWords, false);
+          const s = Math.max(se, su);
+          if (s > 0) {
+            score = Math.max(score, s * 0.95);
+            matched.push(se >= su ? "english" : "urdu");
+          }
+        }
+
+        if (topicMatches.length) {
+          const hay = `${normalizeLatinForSearch(item.en)} ${normalizeLatinForSearch(item.ur)}`;
+          let best = 0;
+          let bestTopic = "";
+          for (const t of topicMatches) {
+            const hits = t.words.reduce((n, k) => n + (hay.includes(k) ? 1 : 0), 0);
+            if (hits > 0) {
+              const s = Math.min(0.95, 0.55 + 0.1 * hits);
+              if (s > best) {
+                best = s;
+                bestTopic = t.label;
+              }
+            }
+          }
+          if (best > 0) {
+            score = Math.max(score, best);
+            matched.push(`topic:${bestTopic}`);
+          }
+        }
+
+        if (score > 0.2) {
+          results.push({
+            s: item.s,
+            sn: item.sn,
+            sen: item.sen,
+            set: item.set,
+            a: item.a,
+            ar: item.ar,
+            en: item.en,
+            ur: item.ur,
+            score: Math.round(score * 100) / 100,
+            matched,
+          });
+        }
+      }
+
+      results.sort((a, b) => b.score - a.score);
+      const sliced = results.slice(0, maxResults);
+
+      res.json({
+        query: rawQuery,
+        total: results.length,
+        count: sliced.length,
+        results: sliced,
+      });
+    } catch (error: any) {
+      console.error("Error searching Quran:", error?.message || error);
+      res.status(500).json({ error: "Search failed" });
+    }
+  });
+
   // Get Hadiths from a collection
   app.get("/api/hadiths/:collection", async (req, res) => {
     try {
@@ -652,8 +1032,340 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   const httpServer = createServer(app);
+
+  // ============================================================================
+  // Lectures & Live Q&A (In-memory stub)
+  // ============================================================================
+  const lectures: Array<{ id: string; title: string; description: string; speaker: string; videoUrl: string; tags?: string[]; }> = [
+    {
+      id: "lec-1",
+      title: "Introduction to Tafseer",
+      description: "Foundations of Quranic exegesis and methodology.",
+      speaker: "Dr. Ahmad",
+      videoUrl: "https://www.youtube.com/embed/yiCkJ6V1uS0",
+      tags: ["Quran", "Tafseer"],
+    },
+    {
+      id: "lec-2",
+      title: "Seerah: Early Years",
+      description: "Key events from the early life of the Prophet ﷺ.",
+      speaker: "Ustadha Maryam",
+      videoUrl: "https://www.youtube.com/embed/1KJ9mVQhQqE",
+      tags: ["Seerah", "History"],
+    },
+    {
+      id: "lec-3",
+      title: "Fiqh of Worship",
+      description: "Understanding Salah, Zakat, and fasting.",
+      speaker: "Shaykh Ali",
+      videoUrl: "https://www.youtube.com/embed/2L2lnxIcNmo",
+      tags: ["Fiqh", "Worship"],
+    },
+  ];
+
+  app.get("/api/lectures", async (_req, res) => {
+    try {
+      res.json(lectures);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch lectures" });
+    }
+  });
+
+  app.get("/api/qna/sessions", async (_req, res) => {
+    try {
+      const sessions = await storage.getQnaSessions();
+      if (sessions.length === 0) {
+        const now = Date.now();
+        const fallback = [
+          { id: 1, topic: "Quranic Studies Q&A", startsAt: new Date(now + 3600_000), endsAt: new Date(now + 7200_000), status: "upcoming" },
+          { id: 2, topic: "Hadith Authentication", startsAt: new Date(now - 1800_000), endsAt: new Date(now + 1800_000), status: "live" },
+        ];
+        return res.json(fallback.map(s => ({ ...s, startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() })));
+      }
+      res.json(sessions);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch Q&A sessions" });
+    }
+  });
+
+  app.get("/api/qna/questions/:sessionId", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const sid = parseInt(sessionId);
+      if (isNaN(sid)) return res.status(400).json({ error: "Invalid sessionId" });
+      const list = await storage.listQnaQuestions(sid);
+      res.json(list);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch questions" });
+    }
+  });
+
+  app.post("/api/qna/questions", async (req, res) => {
+    try {
+      const { sessionId, name, question } = req.body || {};
+      const sid = parseInt(sessionId);
+      if (isNaN(sid)) return res.status(400).json({ error: "Invalid sessionId" });
+      if (!question || typeof question !== "string" || question.trim().length < 3) {
+        return res.status(400).json({ error: "question too short" });
+      }
+      const row = await storage.createQnaQuestion({ sessionId: sid, name: typeof name === "string" && name ? name : "Guest", question: question.trim() });
+      res.status(201).json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to submit question" });
+    }
+  });
+
+  app.post("/api/qna/moderate/:questionId", async (req, res) => {
+    try {
+      const id = parseInt(req.params.questionId);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid questionId" });
+      const { answered, hidden, answer } = req.body || {};
+      const fields: any = {};
+      if (typeof answered === "boolean") fields.answered = answered;
+      if (typeof hidden === "boolean") fields.hidden = hidden;
+      if (typeof answer === "string") fields.answer = answer;
+      const row = await storage.moderateQnaQuestion(id, fields);
+      if (!row) return res.status(404).json({ error: "Question not found" });
+      res.json(row);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to moderate question" });
+    }
+  });
   
+  // ============================================================================
+  // Kids Learning API
+  // ============================================================================
+
+  // Recitation Attempts
+  app.post("/api/kids/recitation", async (req, res) => {
+    try {
+      const data = insertRecitationAttemptSchema.parse(req.body);
+      const attempt = await storage.createRecitationAttempt(data);
+
+      // Update Daily Challenge if score is good
+      if (data.score >= 70) {
+        try {
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          let challenge = await storage.getDailyChallenge(data.userId, today);
+          
+          if (!challenge) {
+             challenge = await storage.updateDailyChallenge({
+              userId: data.userId,
+              date: today,
+              tasks: JSON.stringify({ learnDua: false, readAyah: false, answerQuestion: false }),
+              completed: false
+            });
+          }
+
+          if (challenge && challenge.tasks) {
+            const tasks = typeof challenge.tasks === 'string' ? JSON.parse(challenge.tasks) : challenge.tasks;
+            if (!tasks.readAyah) {
+              tasks.readAyah = true;
+              await storage.updateDailyChallenge({
+                userId: data.userId,
+                date: today,
+                tasks: JSON.stringify(tasks),
+                completed: tasks.learnDua && tasks.readAyah && tasks.answerQuestion
+              });
+            }
+          }
+        } catch (err) {
+          console.error("Failed to update daily challenge from recitation:", err);
+        }
+      }
+
+      res.status(201).json(attempt);
+    } catch (error: any) {
+      console.error("Error creating recitation attempt:", error);
+      res.status(400).json({ error: error.message || "Invalid input" });
+    }
+  });
+
+  app.get("/api/kids/recitation/:userId/:surahNumber?", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      const surahNumber = req.params.surahNumber ? parseInt(req.params.surahNumber) : undefined;
+      const attempts = await storage.getRecitationAttempts(userId, surahNumber);
+      res.json(attempts);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch recitation attempts" });
+    }
+  });
+
+  // User Progress
+  app.get("/api/kids/progress/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      const progress = await storage.getUserProgress(userId);
+      if (!progress) {
+        // Return default empty progress
+        return res.json({
+          userId,
+          totalPoints: 0,
+          stars: 0,
+          streakDays: 0,
+          badges: [],
+          surahsCompleted: [],
+          lastPracticeDate: null
+        });
+      }
+      res.json(progress);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch user progress" });
+    }
+  });
+
+  app.post("/api/kids/progress", async (req, res) => {
+    try {
+      const data = insertUserProgressSchema.parse(req.body);
+      const progress = await storage.updateUserProgress(data);
+      res.json(progress);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "Invalid input" });
+    }
+  });
+
+  // Quiz Results
+  app.post("/api/kids/quiz", async (req, res) => {
+    try {
+      const data = insertQuizResultSchema.parse(req.body);
+      const result = await storage.createQuizResult(data);
+
+      // Update Daily Challenge if score is good
+      if (data.score >= 50) {
+        try {
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          let challenge = await storage.getDailyChallenge(data.userId, today);
+          
+          if (!challenge) {
+             challenge = await storage.updateDailyChallenge({
+              userId: data.userId,
+              date: today,
+              tasks: JSON.stringify({ learnDua: false, readAyah: false, answerQuestion: false }),
+              completed: false
+            });
+          }
+
+          if (challenge && challenge.tasks) {
+            const tasks = typeof challenge.tasks === 'string' ? JSON.parse(challenge.tasks) : challenge.tasks;
+            if (!tasks.answerQuestion) {
+              tasks.answerQuestion = true;
+              await storage.updateDailyChallenge({
+                userId: data.userId,
+                date: today,
+                tasks: JSON.stringify(tasks),
+                completed: tasks.learnDua && tasks.readAyah && tasks.answerQuestion
+              });
+            }
+          }
+        } catch (err) {
+          console.error("Failed to update daily challenge from quiz:", err);
+        }
+      }
+
+      res.status(201).json(result);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "Invalid input" });
+    }
+  });
+
+  app.get("/api/kids/quiz/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      const results = await storage.getQuizResults(userId);
+      res.json(results);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch quiz results" });
+    }
+  });
+
+  // Daily Challenges
+  app.get("/api/kids/daily-challenge/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      const challenge = await storage.getDailyChallenge(userId, today);
+      if (!challenge) {
+        // Create new daily challenge
+        const newChallenge = await storage.updateDailyChallenge({
+          userId,
+          date: today,
+          tasks: JSON.stringify({ learnDua: false, readAyah: false, answerQuestion: false }),
+          completed: false
+        });
+        return res.json(newChallenge);
+      }
+      res.json(challenge);
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch daily challenge" });
+    }
+  });
+
+  app.post("/api/kids/daily-challenge", async (req, res) => {
+    try {
+      const data = insertDailyChallengeSchema.parse(req.body);
+      // Ensure date is properly formatted as date object from JSON string if needed, 
+      // but zod should handle it if passed correctly.
+      // Override date to ensure it's recorded for the sent date or today
+      const challenge = await storage.updateDailyChallenge(data);
+      res.json(challenge);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "Invalid input" });
+    }
+  });
+  
+  // Leaderboard
+  app.get("/api/kids/leaderboard", async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
+      const data = await storage.getLeaderboard(limit);
+      
+      // Transform for frontend
+      const leaderboard = data.map((entry, index) => ({
+        id: entry.user.id,
+        name: entry.user.displayName || `Student ${entry.user.id}`,
+        points: entry.progress.totalPoints,
+        avatar: (entry.user.displayName || `S${entry.user.id}`).substring(0, 2).toUpperCase(),
+        rank: index + 1
+      }));
+      
+      res.json(leaderboard);
+    } catch (error: any) {
+      console.error("Error fetching leaderboard:", error);
+      res.status(500).json({ error: "Failed to fetch leaderboard" });
+    }
+  });
+
+  // User Profile (Update Name)
+  app.patch("/api/user/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      
+      const { displayName } = req.body;
+      if (!displayName || typeof displayName !== 'string') {
+        return res.status(400).json({ error: "Display name is required" });
+      }
+
+      const user = await storage.updateUser(userId, { displayName });
+      res.json(user);
+    } catch (error: any) {
+      console.error("Error updating user:", error);
+      res.status(500).json({ error: "Failed to update user" });
+    }
+  });
+
   // Pre-load Quran data in background for instant voice search
+
   preloadQuranData().catch(err => {
     console.error("Failed to pre-load Quran data:", err);
   });

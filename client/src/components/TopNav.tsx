@@ -6,7 +6,10 @@ import {
   Sheet,
   SheetContent,
   SheetTrigger,
+  SheetTitle,
 } from "@/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useI18n } from "@/i18n";
 
 interface NavItem {
   name: string;
@@ -26,16 +29,24 @@ interface TopNavProps {
 export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [location] = useLocation();
+  const { t, lang, setLang } = useI18n();
+  const [textSize, setTextSize] = useState<string>(() => {
+    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("textSize") : null;
+    return saved || "medium";
+  });
 
   const navItems: NavItem[] = [
-    { name: "Quran", href: "/", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-quran" },
-    { name: "Memorize", href: "/memorize", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-memorize" },
-    { name: "Surahs", href: "/surahs", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-surahs" },
-    { name: "Books", href: "/books", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-books" },
-    { name: "Stories", href: "/stories", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-stories" },
-    { name: "Fiqh", href: "/fiqh", icon: <Book className="w-4 h-4" />, testId: "button-nav-fiqh" },
-    { name: "Kids", href: "/kids", icon: <GraduationCap className="w-4 h-4" />, testId: "button-nav-kids" },
-    { name: "Hadith", href: "/hadith", icon: <Book className="w-4 h-4" />, testId: "button-nav-hadith" },
+    { name: t("nav_quran"), href: "/", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-quran" },
+    { name: t("nav_memorize"), href: "/memorize", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-memorize" },
+    { name: t("nav_surahs"), href: "/surahs", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-surahs" },
+    { name: t("nav_books"), href: "/books", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-books" },
+    { name: t("nav_stories"), href: "/stories", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-stories" },
+    { name: t("nav_fiqh"), href: "/fiqh", icon: <Book className="w-4 h-4" />, testId: "button-nav-fiqh" },
+    { name: t("nav_kids"), href: "/kids", icon: <GraduationCap className="w-4 h-4" />, testId: "button-nav-kids" },
+    { name: t("nav_hadith"), href: "/hadith", icon: <Book className="w-4 h-4" />, testId: "button-nav-hadith" },
+    { name: t("nav_learning_paths"), href: "/paths", icon: <BookOpen className="w-4 h-4" />, testId: "button-nav-paths" },
+    { name: t("nav_lectures"), href: "/lectures", icon: <GraduationCap className="w-4 h-4" />, testId: "button-nav-lectures" },
+    { name: "Parental", href: "/parental", icon: <GraduationCap className="w-4 h-4" />, testId: "button-nav-parental" },
   ];
 
   const isActive = (href: string) => location === href || (href === "/" && location === "/");
@@ -43,37 +54,37 @@ export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopN
   const getPageIcon = () => {
     switch (pageIcon) {
       case 'quran':
-        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'kids':
-        return <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'hadith':
-        return <Book className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <Book className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'fiqh':
-        return <Book className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <Book className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'surahs':
-        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'stories':
-        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       case 'memorize':
-        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
       default:
-        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />;
+        return <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-primary-foreground" />;
     }
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border">
-      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-4">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
+      <div className="mx-auto w-full px-3 py-2.5 sm:px-6 sm:py-4">
         <div className="flex items-center justify-between gap-3 sm:gap-4">
           {/* Logo & Title */}
           <Link href="/">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 cursor-pointer hover-elevate">
-              <div className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/10 shrink-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-emerald-700 shadow-sm ring-1 ring-gold/40 sm:h-10 sm:w-10">
                 {getPageIcon()}
               </div>
-              <div className="min-w-0 hidden sm:block">
-                <h1 className="text-base sm:text-lg font-semibold truncate">{title}</h1>
-                {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-semibold leading-tight sm:text-lg">{title}</h1>
+                {subtitle && <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{subtitle}</p>}
               </div>
             </div>
           </Link>
@@ -93,6 +104,30 @@ export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopN
                 </Button>
               </Link>
             ))}
+            <Select value={lang} onValueChange={(v) => setLang(v as any)}>
+              <SelectTrigger className="w-[110px]" aria-label={t("lang_label")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="en">EN</SelectItem>
+                <SelectItem value="ar">AR</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={textSize} onValueChange={(v) => {
+              setTextSize(v);
+              try { localStorage.setItem("textSize", v); } catch {}
+              const size = v === "small" ? "15px" : v === "large" ? "18px" : "16px";
+              try { document.documentElement.style.fontSize = size; } catch {}
+            }}>
+              <SelectTrigger className="w-[140px]" aria-label={t("text_size")}> 
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="small">{t("size_small")}</SelectItem>
+                <SelectItem value="medium">{t("size_medium")}</SelectItem>
+                <SelectItem value="large">{t("size_large")}</SelectItem>
+              </SelectContent>
+            </Select>
             <Button
               size="icon"
               variant="ghost"
@@ -123,36 +158,26 @@ export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopN
                 <Moon className="w-4 h-4" />
               )}
             </Button>
+            <Select value={lang} onValueChange={(v) => setLang(v as any)}>
+              <SelectTrigger className="w-[64px]" aria-label={t("lang_label")}> 
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="en">EN</SelectItem>
+                <SelectItem value="ar">AR</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <Sheet open={isOpen} onOpenChange={setIsOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  data-testid="button-menu-toggle"
-                  aria-label="Toggle menu"
-                >
-                  <Menu className="w-5 h-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="right" className="w-64">
-                <nav className="flex flex-col gap-2 mt-8">
-                  {navItems.map((item) => (
-                    <Link key={item.href} href={item.href}>
-                      <Button
-                        variant={isActive(item.href) ? "default" : "ghost"}
-                        className="w-full justify-start gap-3 text-base"
-                        onClick={() => setIsOpen(false)}
-                        data-testid={item.testId}
-                      >
-                        {item.icon}
-                        {item.name}
-                      </Button>
-                    </Link>
-                  ))}
-                </nav>
-              </SheetContent>
-            </Sheet>
+            <Link href="/menu">
+              <Button
+                size="icon"
+                variant="outline"
+                data-testid="button-menu-toggle"
+                aria-label="Toggle menu"
+              >
+                <Menu className="w-5 h-5" />
+              </Button>
+            </Link>
           </div>
         </div>
       </div>

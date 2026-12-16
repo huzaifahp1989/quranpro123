@@ -10,8 +10,12 @@ import { Slider } from "@/components/ui/slider";
 import { VerseWithTranslations } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EnhancedQaidah } from "@/components/EnhancedQaidah";
+import { useProgress } from "@/hooks/use-progress";
 import { DuasSection } from "@/components/DuasSection";
 import { KidsActivities } from "@/components/KidsActivities";
+import { KidsRecitation } from "@/components/KidsRecitation";
+import { KidsProgress } from "@/components/KidsProgress";
+import { KidsLeaderboard } from "@/components/KidsLeaderboard";
 
 interface LearningSection {
   id: string;
@@ -68,8 +72,16 @@ export default function KidsLearning() {
   const [volume, setVolume] = useState([80]);
   const [mainTab, setMainTab] = useState<string>("quran");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const { trackKidsUsage } = useProgress();
+  const [parentalSettings, setParentalSettings] = useState<{ restrictContent?: boolean }>(() => {
+    try {
+      const raw = localStorage.getItem("parentalSettings");
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  });
 
-  const currentSection = learningSections.find(s => s.id === selectedSection);
+  const filteredSections = parentalSettings.restrictContent ? learningSections.filter(s => s.id === "juz-amma") : learningSections;
+  const currentSection = filteredSections.find(s => s.id === selectedSection) || filteredSections[0];
   const currentSurahNumber = currentSection?.surahs[currentSurahIndex];
 
   const { data: verses, isLoading } = useQuery<VerseWithTranslations[]>({
@@ -117,6 +129,11 @@ export default function KidsLearning() {
       }
     }
   }, [audioUrl, isPlaying]);
+
+  useEffect(() => {
+    const id = setInterval(() => { trackKidsUsage(5); }, 5000);
+    return () => clearInterval(id);
+  }, [trackKidsUsage]);
 
   // Update volume
   useEffect(() => {
@@ -205,10 +222,17 @@ export default function KidsLearning() {
       <TopNav title="Learn Quran for Kids" subtitle="Listen, Learn, and Repeat" theme={theme} onThemeToggle={toggleTheme} pageIcon="kids" />
 
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 lg:py-8">
+        
+        {/* Progress Section */}
+        <div className="grid gap-6 md:grid-cols-2 mb-8">
+          <KidsProgress userId={1} />
+          <KidsLeaderboard />
+        </div>
+
         <Tabs value={mainTab} onValueChange={setMainTab} className="mb-8">
           <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 mb-6">
             <TabsTrigger value="quran" data-testid="tab-main-quran" className="text-xs sm:text-sm">
-              Recitation
+              Practice
             </TabsTrigger>
             <TabsTrigger value="qaidah" data-testid="tab-main-qaidah" className="text-xs sm:text-sm">
               Alphabet
@@ -222,199 +246,8 @@ export default function KidsLearning() {
           </TabsList>
 
           <TabsContent value="quran">
-            <Tabs value={selectedSection} onValueChange={handleSectionChange} className="mb-8">
-              <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 mb-6">
-                {learningSections.map(section => (
-                  <TabsTrigger key={section.id} value={section.id} data-testid={`tab-${section.id}`}>
-                    {section.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-
-          {learningSections.map(section => (
-            <TabsContent key={section.id} value={section.id}>
-              <Card className="mb-4 sm:mb-6">
-                <CardHeader className="pb-3 sm:pb-6">
-                  <CardTitle className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                    <span className="text-base sm:text-lg">{section.name}</span>
-                    <span className="font-arabic text-xl sm:text-2xl">{section.arabicName}</span>
-                  </CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">{section.description}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="text-sm font-medium mb-2 block">Select Reciter</label>
-                      <Select value={selectedReciter} onValueChange={setSelectedReciter}>
-                        <SelectTrigger data-testid="select-reciter">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {reciters.map(reciter => (
-                            <SelectItem key={reciter.id} value={reciter.id}>
-                              {reciter.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {verses && verses.length > 0 && (
-                      <div>
-                        <label className="text-sm font-medium mb-2 block">Jump to Verse</label>
-                        <Select 
-                          value={(currentVerseIndex + 1).toString()} 
-                          onValueChange={handleVerseSelect}
-                        >
-                          <SelectTrigger data-testid="select-verse">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {verses.map((verse, index) => (
-                              <SelectItem key={index} value={(index + 1).toString()}>
-                                Verse {verse.ayah.numberInSurah}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          ))}
-          </Tabs>
-
-          {isLoading ? (
-          <div className="space-y-4">
-            <Skeleton className="h-48 w-full" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        ) : currentVerse ? (
-          <div className="space-y-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm text-muted-foreground">
-                  {currentVerse.ayah.surah?.englishName} • Verse {currentVerse.ayah.numberInSurah}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 sm:space-y-4 p-4 sm:p-6">
-                <div className="text-center font-arabic text-2xl sm:text-3xl lg:text-4xl leading-loose mb-4 sm:mb-6 px-2" dir="rtl">
-                  {currentVerse.ayah.text}
-                </div>
-                
-                <div className="space-y-3">
-                  <div className="p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm font-medium mb-2">English Translation</p>
-                    <p className="text-sm leading-relaxed">{currentVerse.englishTranslation?.text}</p>
-                  </div>
-                  <div className="p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm font-medium mb-2">Urdu Translation</p>
-                    <p className="text-sm leading-relaxed" dir="rtl">{currentVerse.urduTranslation?.text}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Volume2 className="w-5 h-5" />
-                  Audio Controls
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4">
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-center">
-                    <Button
-                      size="default"
-                      variant="outline"
-                      onClick={handlePreviousVerse}
-                      disabled={currentSurahIndex === 0 && currentVerseIndex === 0}
-                      data-testid="button-previous-verse"
-                      className="flex-1 sm:flex-initial"
-                    >
-                      Previous
-                    </Button>
-                    
-                    <Button
-                      size="icon"
-                      onClick={handlePlayPause}
-                      data-testid="button-play-pause"
-                      className="h-12 w-12"
-                    >
-                      {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
-                    </Button>
-                    
-                    <Button
-                      size="default"
-                      variant="outline"
-                      onClick={handleNextVerse}
-                      disabled={currentSection && currentSurahIndex === currentSection.surahs.length - 1 && verses && currentVerseIndex === verses.length - 1}
-                      data-testid="button-next-verse"
-                      className="flex-1 sm:flex-initial"
-                    >
-                      Next
-                    </Button>
-                  </div>
-                  
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-center">
-                    <Button
-                      size="default"
-                      variant="outline"
-                      onClick={handleStop}
-                      data-testid="button-stop"
-                      className="flex-1 sm:flex-initial"
-                    >
-                      Stop
-                    </Button>
-                    
-                    <Button
-                      size="icon"
-                      variant={isRepeating ? "default" : "outline"}
-                      onClick={handleRepeatToggle}
-                      data-testid="button-repeat"
-                      aria-pressed={isRepeating}
-                      aria-label={isRepeating ? "Disable repeat mode" : "Enable repeat mode"}
-                      className="h-12 w-12"
-                    >
-                      <RotateCcw className="w-6 h-6" />
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    <Volume2 className="w-4 h-4" />
-                    Volume: {volume[0]}%
-                  </label>
-                  <Slider
-                    value={volume}
-                    onValueChange={setVolume}
-                    max={100}
-                    step={1}
-                    data-testid="slider-volume"
-                  />
-                </div>
-
-                <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                  {isRepeating && (
-                    <span className="inline-flex items-center gap-1 text-primary">
-                      <RotateCcw className="w-3 h-3" />
-                      Repeat Mode On
-                    </span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-16">
-            <Loader2 className="w-12 h-12 animate-spin text-muted-foreground mb-4" />
-            <p className="text-muted-foreground">Loading verses...</p>
-          </div>
-        )}
-        </TabsContent>
+            <KidsRecitation userId={1} />
+          </TabsContent>
 
           <TabsContent value="qaidah">
             <EnhancedQaidah />
@@ -425,7 +258,7 @@ export default function KidsLearning() {
           </TabsContent>
 
           <TabsContent value="activities">
-            <KidsActivities />
+            <KidsActivities userId={1} onTabChange={setMainTab} />
           </TabsContent>
         </Tabs>
       </main>

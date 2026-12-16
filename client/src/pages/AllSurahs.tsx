@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
-import { Search, BookOpen } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { TopNav } from "@/components/TopNav";
 
 interface Surah {
@@ -135,7 +134,6 @@ const surahs: Surah[] = [
 
 export default function AllSurahs() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [searchQuery, setSearchQuery] = useState("");
   const [expandedSurah, setExpandedSurah] = useState<number | null>(null);
 
   useEffect(() => {
@@ -155,42 +153,20 @@ export default function AllSurahs() {
     document.documentElement.classList.toggle('dark', newTheme === 'dark');
   };
 
-  const filteredSurahs = surahs.filter(surah =>
-    surah.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    surah.arabicName.includes(searchQuery) ||
-    surah.number.toString().includes(searchQuery) ||
-    surah.theme.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   return (
     <div className="min-h-screen bg-background">
       <TopNav title="All Surahs" subtitle="114 Chapters of the Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="surahs" />
       
-      <div className="sticky top-16 z-30 bg-background/95 backdrop-blur border-b border-border">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 sm:py-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground" />
-            <Input
-              placeholder="Search Surah by name, number, or theme..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 sm:pl-10 h-10 sm:h-12 text-sm sm:text-base"
-              data-testid="input-search-surahs"
-            />
-          </div>
-        </div>
-      </div>
-
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
         <div className="mb-6">
           <h2 className="text-2xl sm:text-3xl font-bold mb-2">The 114 Surahs of the Quran</h2>
           <p className="text-sm sm:text-base text-muted-foreground">
-            Complete summaries of all chapters • {filteredSurahs.length} results found
+            Complete summaries of all chapters • {surahs.length} results found
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          {filteredSurahs.map((surah) => (
+          {surahs.map((surah) => (
             <Card key={surah.number} className="hover-elevate cursor-pointer transition-all p-3 sm:p-4">
               <div className="mb-2">
                 <div className="flex items-start justify-between gap-2 mb-2">
@@ -220,12 +196,6 @@ export default function AllSurahs() {
             </Card>
           ))}
         </div>
-
-        {filteredSurahs.length === 0 && (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">No Surahs found matching your search.</p>
-          </div>
-        )}
       </main>
     </div>
   );

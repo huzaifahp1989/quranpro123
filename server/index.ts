@@ -47,7 +47,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  const server = await registerRoutes(app);
+  try {
+    const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
@@ -55,6 +56,12 @@ app.use((req, res, next) => {
 
     res.status(status).json({ message });
     throw err;
+  });
+
+  // Ensure unmatched API routes always return JSON instead of falling through
+  // to the Vite HTML fallback, so clients never JSON.parse an HTML page.
+  app.use("/api", (_req: Request, res: Response) => {
+    res.status(404).json({ error: "API endpoint not found" });
   });
 
   // importantly only setup vite in development and after
@@ -74,8 +81,11 @@ app.use((req, res, next) => {
   server.listen({
     port,
     host: "0.0.0.0",
-    reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
   });
+  } catch (err) {
+    console.error("Fatal error during server startup:", err);
+    process.exit(1);
+  }
 })();

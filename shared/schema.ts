@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, serial, varchar, integer, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, integer, timestamp, index, uniqueIndex, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 // Surah (Chapter) Schema
@@ -68,13 +68,21 @@ export type Reciter = z.infer<typeof reciterSchema>;
 
 // Available Reciters
 export const availableReciters: Reciter[] = [
-  { identifier: "ar.alafasy", name: "Mishari Alafasy", style: "Modern" },
-  { identifier: "ar.abdulbasitmurattal", name: "Abdul Basit Murratal", style: "Murratal" },
-  { identifier: "ar.minshawi", name: "Muhammad Minshawi", style: "Murattal" },
-  { identifier: "ar.husary", name: "Mahmoud Al-Hussary", style: "Murattal" },
+  { identifier: "ar.alafasy", name: "Mishary Rashid Alafasy", style: "Modern" },
+  { identifier: "ar.abdulbasitmurattal", name: "Abdul Basit (Murattal)", style: "Murattal" },
+  { identifier: "ar.abdulsamad", name: "Abdul Basit (Mujawwad)", style: "Mujawwad" },
+  { identifier: "ar.minshawi", name: "Muhammad Siddiq Al-Minshawi", style: "Murattal" },
+  { identifier: "ar.minshawimujawwad", name: "Muhammad Siddiq Al-Minshawi (Mujawwad)", style: "Mujawwad" },
+  { identifier: "ar.husary", name: "Mahmoud Khalil Al-Husary", style: "Murattal" },
+  { identifier: "ar.husarymujawwad", name: "Mahmoud Khalil Al-Husary (Mujawwad)", style: "Mujawwad" },
+  { identifier: "ar.abdurrahmaansudais", name: "Abdul Rahman Al-Sudais", style: "Murattal" },
+  { identifier: "ar.saoodshuraym", name: "Saud Al-Shuraim", style: "Murattal" },
+  { identifier: "ar.mahermuaiqly", name: "Maher Al-Muaiqly", style: "Murattal" },
+  { identifier: "ar.ahmedajamy", name: "Ahmed Al-Ajamy", style: "Modern" },
+  { identifier: "ar.hudhaify", name: "Ali Al-Hudhaify", style: "Murattal" },
   { identifier: "ar.shaatree", name: "Abu Bakr Al-Shatri", style: "Tajweed" },
-  { identifier: "ar.abdulsamad", name: "Abdul Samad", style: "Murattal" },
-  { identifier: "ar.parhizgar", name: "Hani Rifai", style: "Tajweed" },
+  { identifier: "ar.hanirifai", name: "Hani Ar-Rifai", style: "Murattal" },
+  { identifier: "ar.parhizgar", name: "Shahriar Parhizgar", style: "Tajweed" },
   { identifier: "ar.muhammadayyoub", name: "Muhammad Ayyoub", style: "Tajweed" },
   { identifier: "ar.muhammadjibreel", name: "Muhammad Jibreel", style: "Modern" },
 ];
@@ -116,7 +124,7 @@ export const allJuz: Juz[] = [
   { number: 20, name: "Aʿman Khalāq", startSurah: 27, startAyah: 56, endSurah: 29, endAyah: 45, arabicName: "أمن خلق" },
   { number: 21, name: "Uttlu Mā Uhiya", startSurah: 29, startAyah: 46, endSurah: 33, endAyah: 30, arabicName: "اتلُ ما أوحي" },
   { number: 22, name: "Wa Man Yaqnut", startSurah: 33, startAyah: 31, endSurah: 36, endAyah: 27, arabicName: "ومن يقنت" },
-  { number: 23, name: "Wa Mā Liya", startSurah: 36, startAyah: 28, endSurah: 39, endAyah: 31, arabicName: "وما لي" },
+  { number: 23, name: "Wa Mā Liya", startSurah: 36, startAyah: 22, endSurah: 39, endAyah: 31, arabicName: "وما لي" },
   { number: 24, name: "Faman Aẓlamu", startSurah: 39, startAyah: 32, endSurah: 41, endAyah: 46, arabicName: "فمن أظلم" },
   { number: 25, name: "Ilayhi Yuraddu", startSurah: 41, startAyah: 47, endSurah: 45, endAyah: 37, arabicName: "إليه يرد" },
   { number: 26, name: "Ḥāʾ Mīm", startSurah: 46, startAyah: 1, endSurah: 51, endAyah: 30, arabicName: "حاميم" },
@@ -161,6 +169,15 @@ export const users = pgTable("users", {
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Leaderboard Type
+export type LeaderboardEntry = {
+  id: number;
+  displayName: string | null;
+  points: number;
+  stars: number;
+  badges: string[]; // JSON string array
+};
 
 // Bookmarks table
 export const bookmarks = pgTable("bookmarks", {
@@ -241,3 +258,103 @@ export const booksInsertSchema = createInsertSchema(booksTable).omit({
 
 export type Book = typeof booksTable.$inferSelect;
 export type BookInsert = z.infer<typeof booksInsertSchema>;
+
+export const qnaSessions = pgTable(
+  "qna_sessions",
+  {
+    id: serial("id").primaryKey(),
+    topic: varchar("topic").notNull(),
+    startsAt: timestamp("starts_at").notNull(),
+    endsAt: timestamp("ends_at").notNull(),
+    status: varchar("status", { length: 20 }).notNull(),
+  },
+  (table) => [
+    index("idx_qna_sessions_status").on(table.status),
+    index("idx_qna_sessions_starts_at").on(table.startsAt),
+  ]
+);
+
+export const qnaQuestions = pgTable(
+  "qna_questions",
+  {
+    id: serial("id").primaryKey(),
+    sessionId: integer("session_id").references(() => qnaSessions.id).notNull(),
+    name: varchar("name", { length: 255 }).notNull(),
+    question: varchar("question", { length: 4000 }).notNull(),
+    answer: varchar("answer", { length: 4000 }),
+    answered: boolean("answered").default(false).notNull(),
+    hidden: boolean("hidden").default(false).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_qna_questions_session").on(table.sessionId),
+    index("idx_qna_questions_created").on(table.createdAt),
+  ]
+);
+
+export const insertQnaSessionSchema = createInsertSchema(qnaSessions).omit({ id: true });
+export type InsertQnaSession = z.infer<typeof insertQnaSessionSchema>;
+export type QnaSession = typeof qnaSessions.$inferSelect;
+
+export const insertQnaQuestionSchema = createInsertSchema(qnaQuestions).omit({ id: true, createdAt: true, answered: true, hidden: true });
+export type InsertQnaQuestion = z.infer<typeof insertQnaQuestionSchema>;
+export type QnaQuestion = typeof qnaQuestions.$inferSelect;
+
+// Recitation Attempts
+export const recitationAttempts = pgTable("recitation_attempts", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  surahNumber: integer("surah_number").notNull(),
+  ayahNumber: integer("ayah_number").notNull(),
+  score: integer("score").notNull(), // 0-100
+  recordingUrl: varchar("recording_url"),
+  mistakes: varchar("mistakes"), // JSON stringified array of mistakes
+  date: timestamp("date").defaultNow().notNull(),
+});
+
+export const insertRecitationAttemptSchema = createInsertSchema(recitationAttempts).omit({ id: true, date: true });
+export type InsertRecitationAttempt = z.infer<typeof insertRecitationAttemptSchema>;
+export type RecitationAttempt = typeof recitationAttempts.$inferSelect;
+
+// User Progress
+export const userProgress = pgTable("user_progress", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  totalPoints: integer("total_points").default(0).notNull(),
+  stars: integer("stars").default(0).notNull(),
+  badges: varchar("badges"), // JSON stringified array of badges
+  surahsCompleted: varchar("surahs_completed"), // JSON stringified array of surah numbers
+  lastPracticeDate: timestamp("last_practice_date"),
+  streakDays: integer("streak_days").default(0).notNull(),
+});
+
+export const insertUserProgressSchema = createInsertSchema(userProgress).omit({ id: true });
+export type InsertUserProgress = z.infer<typeof insertUserProgressSchema>;
+export type UserProgress = typeof userProgress.$inferSelect;
+
+// Quiz Results
+export const quizResults = pgTable("quiz_results", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  quizTopic: varchar("quiz_topic").notNull(),
+  score: integer("score").notNull(),
+  totalQuestions: integer("total_questions").notNull(),
+  date: timestamp("date").defaultNow().notNull(),
+});
+
+export const insertQuizResultSchema = createInsertSchema(quizResults).omit({ id: true, date: true });
+export type InsertQuizResult = z.infer<typeof insertQuizResultSchema>;
+export type QuizResult = typeof quizResults.$inferSelect;
+
+// Daily Challenges
+export const dailyChallenges = pgTable("daily_challenges", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  date: timestamp("date").notNull(),
+  tasks: varchar("tasks"), // JSON stringified object: { learnDua: boolean, readAyah: boolean, answerQuestion: boolean }
+  completed: boolean("completed").default(false).notNull(),
+});
+
+export const insertDailyChallengeSchema = createInsertSchema(dailyChallenges).omit({ id: true });
+export type InsertDailyChallenge = z.infer<typeof insertDailyChallengeSchema>;
+export type DailyChallenge = typeof dailyChallenges.$inferSelect;

@@ -3,6 +3,7 @@ import { Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { speakText } from "@/lib/speech";
 
 interface Dua {
   id: string;
@@ -82,20 +83,7 @@ export function DuasSection() {
   const [selectedDua, setSelectedDua] = useState<Dua | null>(duas[0]);
 
   const playDuaAudio = (arabicText: string) => {
-    if (!('speechSynthesis' in window)) {
-      console.log('Speech synthesis not available');
-      return;
-    }
-
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(arabicText);
-      utterance.lang = 'ar-SA';
-      utterance.rate = 0.8;
-      window.speechSynthesis.speak(utterance);
-    } catch (error) {
-      console.error('Error in speech synthesis:', error);
-    }
+    speakText(arabicText, 'ar-SA');
   };
 
   return (

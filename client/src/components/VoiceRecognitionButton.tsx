@@ -1,30 +1,58 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Mic, X, Volume2, Search } from "lucide-react";
+import { Mic, X, Volume2, Search, ListFilter } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { useVoiceRecognition } from "@/hooks/use-voice-recognition";
 import { VerseWithTranslations, Surah } from "@shared/schema";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  searchQuran,
+  SEARCH_TOPICS,
+  type SearchResult,
+  type SearchTypeKey,
+} from "@/lib/quran-search";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerDescription,
+} from "@/components/ui/drawer";
 
 interface VoiceRecognitionButtonProps {
   verses: VerseWithTranslations[] | undefined;
   surahs: Surah[] | undefined;
   currentSurah: number;
   onNavigate: (surah: number, ayah: number) => void;
+  onOpenTafseer?: (surah: number, ayah: number) => void;
   mode?: "quran" | "hadith";
   onHadithSearch?: (query: string) => void;
 }
 
+const VOICE_LANGS: { id: string; label: string }[] = [
+  { id: "ar-SA", label: "Arabic" },
+  { id: "en-US", label: "English" },
+  { id: "ur-PK", label: "Urdu" },
+];
+
+const SEARCH_TYPE_LABELS: { id: SearchTypeKey; label: string }[] = [
+  { id: "arabic", label: "Arabic text" },
+  { id: "translation", label: "Translation" },
+  { id: "word", label: "Word" },
+  { id: "topic", label: "Topic" },
+];
+
+function matchLabel(m: string): string {
+  if (m.startsWith("topic:")) return `Topic: ${m.slice(6)}`;
+  if (m === "arabic") return "Arabic";
+  if (m === "english") return "English";
+  if (m === "urdu") return "Urdu";
+  return m;
+}
+
 function extractNumbers(text: string): number[] {
   const numberMatches = text.match(/[\d٠-٩۰-۹]+/g) || [];
-  
+
   return numberMatches.map(match => {
     return parseInt(
       match
@@ -99,19 +127,19 @@ function extractNumbersFromWords(text: string): number[] {
       continue;
     }
     if (i + 2 < words.length) {
-      const phrase = `${w} ${words[i+1]} ${words[i+2]}`;
+      const phrase = `${w} ${words[i + 1]} ${words[i + 2]}`;
       const v3 = arabicWordToNumber(phrase);
       if (v3 != null) { results.push(v3); i += 2; continue; }
     }
     if (i + 1 < words.length) {
-      const phrase2 = `${w} ${words[i+1]}`;
+      const phrase2 = `${w} ${words[i + 1]}`;
       const v2 = arabicWordToNumber(phrase2);
       if (v2 != null) { results.push(v2); i += 1; continue; }
     }
     // Handle compositions like "خمسة وعشرون"
-    if (i + 2 < words.length && words[i+1] === 'و') {
+    if (i + 2 < words.length && words[i + 1] === 'و') {
       const a = arabicWordToNumber(w);
-      const b = arabicWordToNumber(words[i+2]);
+      const b = arabicWordToNumber(words[i + 2]);
       if (a != null && b != null) { results.push(a + b); i += 2; continue; }
     }
   }
@@ -166,25 +194,35 @@ function transliterateBasic(input: string): string {
 }
 
 export function VoiceRecognitionButton({
-  verses,
   surahs,
   currentSurah,
   onNavigate,
+  onOpenTafseer,
   mode = "quran",
   onHadithSearch,
 }: VoiceRecognitionButtonProps) {
+  const [voiceLang, setVoiceLang] = useState(mode === "hadith" ? "en-US" : "ar-SA");
   const { isListening, transcript, finalTranscript, interimTranscript, error, startListening, stopListening, requestPermission } =
-    useVoiceRecognition(mode === "hadith" ? "en-US" : "ar-SA", { autoRestart: true });
+    useVoiceRecognition(voiceLang, { autoRestart: true });
+
   const [isOpen, setIsOpen] = useState(false);
-  const [matchedVerseText, setMatchedVerseText] = useState<string>("");
-  const [matchScore, setMatchScore] = useState(0);
-  const [matchedSurah, setMatchedSurah] = useState<number | null>(null);
-  const [matchedAyah, setMatchedAyah] = useState<number | null>(null);
-  const [lastProcessedTranscript, setLastProcessedTranscript] = useState("");
+  const [activeTab, setActiveTab] = useState<"voice" | "text">("voice");
   const [textSearchInput, setTextSearchInput] = useState("");
-  const [textSearchResults, setTextSearchResults] = useState<{ s: number; a: number; t: string }[]>([]);
-  const [activeTab, setActiveTab] = useState("voice");
+  const [lastProcessedTranscript, setLastProcessedTranscript] = useState("");
   const [isSearching, setIsSearching] = useState(false);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [total, setTotal] = useState(0);
+  const [searchedFor, setSearchedFor] = useState("");
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchTypes, setSearchTypes] = useState<Record<SearchTypeKey, boolean>>({
+    arabic: true,
+    translation: true,
+    word: true,
+    topic: true,
+  });
+  const [quickTopics, setQuickTopics] = useState<{ id: string; label: string }[]>([]);
+
+  const selectedTypes = SEARCH_TYPE_LABELS.filter((t) => searchTypes[t.id]).map((t) => t.id);
 
   useEffect(() => {
     if (isOpen && !isListening && activeTab === "voice") {
@@ -192,262 +230,126 @@ export function VoiceRecognitionButton({
     }
   }, [isOpen, isListening, startListening, activeTab]);
 
-  // Process transcript when received
+  // Quick-topic suggestions come from the local curated list (no backend needed).
   useEffect(() => {
-    const t = finalTranscript || transcript;
-    if (!t || t === lastProcessedTranscript) {
-      return;
-    }
+    if (!isOpen || mode === "hadith" || quickTopics.length) return;
+    setQuickTopics(SEARCH_TOPICS.slice(0, 8).map((t) => ({ id: t.id, label: t.label })));
+  }, [isOpen, mode, quickTopics.length]);
 
-    console.log("\n=== PROCESSING TRANSCRIPT ===");
-    console.log("Raw transcript:", t);
+  const runSearch = useCallback(
+    async (raw: string) => {
+      const q = raw.trim();
+      if (q.length < 2) {
+        setResults([]);
+        setTotal(0);
+        setSearchedFor("");
+        return;
+      }
+      setIsSearching(true);
+      setSearchError(null);
+      try {
+        // Client-side search: the site is deployed as a static frontend, so the
+        // index is built and queried in the browser (no /api backend required).
+        const { total: totalMatches, results: matches } = await searchQuran(q, selectedTypes, 60);
+        setResults(matches);
+        setTotal(totalMatches);
+        setSearchedFor(q);
+      } catch (err: any) {
+        setSearchError(err?.message || "Search failed");
+        setResults([]);
+        setTotal(0);
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedTypes.join(",")]
+  );
+
+  const resetDialogState = () => {
+    setLastProcessedTranscript("");
+    setTextSearchInput("");
+    setResults([]);
+    setTotal(0);
+    setSearchedFor("");
+    setSearchError(null);
+    setIsSearching(false);
+  };
+
+  // Process voice transcript: fast-path surah navigation, otherwise full-text search.
+  useEffect(() => {
+    if (mode === "hadith") return;
+    const t = finalTranscript || transcript;
+    if (!t || t === lastProcessedTranscript) return;
     setLastProcessedTranscript(t);
 
-    // Try extracting numbers first (Surah navigation)
+    // Fast path: explicit surah reference (number or name).
     let numbers = extractNumbers(t);
-    if (numbers.length === 0) {
-      numbers = extractNumbersFromWords(t);
-    }
+    if (numbers.length === 0) numbers = extractNumbersFromWords(t);
     const surahFromName = findSurahByNameInTranscript(surahs, containsArabic(t) ? t : transliterateBasic(t));
-    
+
     if (surahFromName || numbers.length > 0) {
       const firstNum = numbers[0];
       const targetSurah = surahFromName || firstNum;
       if (targetSurah && targetSurah >= 1 && targetSurah <= 114) {
         const secondNum = numbers.length > 1 ? numbers[1] : 1;
-        setMatchedVerseText(`Surah ${firstNum}${secondNum > 1 ? `, Verse ${secondNum}` : ""}`);
-        setMatchScore(1.0);
-        setMatchedSurah(targetSurah);
-        setMatchedAyah(secondNum);
-        
+        const isMeaningQuery = /meaning|mean|tafseer|tafsir|translation|translate|explanation|explain/i.test(t);
         onNavigate(targetSurah, Math.max(1, secondNum));
-        try { console.log('[voice-ui] navigate numbers/name', { surah: targetSurah, ayah: secondNum }); } catch {}
+        if (isMeaningQuery && onOpenTafseer) {
+          setTimeout(() => onOpenTafseer(targetSurah, Math.max(1, secondNum)), 100);
+        }
         try { stopListening(); } catch {}
         setTimeout(() => {
           setIsOpen(false);
-          setMatchedVerseText("");
-          setMatchScore(0);
-          setMatchedSurah(null);
-          setMatchedAyah(null);
-          setLastProcessedTranscript("");
-        }, 500);
+          resetDialogState();
+        }, 400);
         return;
       }
     }
 
-    const searchGlobal = async () => {
-      setIsSearching(true);
-      try {
-        if (mode === "hadith") {
-          const q = t.trim();
-          if (onHadithSearch && q.length > 0) {
-            const nums = extractNumbers(q);
-            const query = nums.length > 0 ? String(nums[0]) : q;
-            onHadithSearch(query);
-            setIsOpen(false);
-            setMatchedVerseText("");
-            setMatchScore(0);
-            setMatchedSurah(null);
-            setMatchedAyah(null);
-            setLastProcessedTranscript("");
-          }
-          return;
-        }
-        const normalizedSearch = normalizeArabic(containsArabic(t) ? t : transliterateBasic(t));
-        const corpusKey = "quran-corpus-uthmani-v1";
-        let corpus: { s: number; a: number; t: string; n: string }[] | null = null;
-        const cached = localStorage.getItem(corpusKey);
-        if (cached) {
-          corpus = JSON.parse(cached);
-        } else {
-          const res = await fetch("https://api.alquran.cloud/v1/quran/quran-uthmani");
-          const json = await res.json();
-          const surahs = json?.data?.surahs || [];
-          const arr: { s: number; a: number; t: string; n: string }[] = [];
-          for (const surah of surahs) {
-            for (const ayah of surah.ayahs) {
-              const text = ayah.text || "";
-              const n = normalizeArabic(text);
-              arr.push({ s: surah.number, a: ayah.numberInSurah, t: text, n });
-            }
-          }
-          corpus = arr;
-          try { localStorage.setItem(corpusKey, JSON.stringify(arr)); } catch {}
-        }
+    // Otherwise: search the whole Quran and show all matches.
+    runSearch(t);
+  }, [finalTranscript, transcript, lastProcessedTranscript, onNavigate, onOpenTafseer, mode, surahs, runSearch, stopListening]);
 
-        let bestScore = 0;
-        let best: { s: number; a: number; t: string } | null = null;
-        const words = normalizedSearch.split(/\s+/).filter(w => w.length > 1);
-        for (const item of corpus || []) {
-          const normalizedAyah = item.n;
-          let score = 0;
-          if (normalizedAyah === normalizedSearch) {
-            score = 1.0;
-          } else if (normalizedAyah.includes(normalizedSearch)) {
-            score = 0.95;
-          } else if (normalizedAyah.startsWith(normalizedSearch)) {
-            score = 0.9;
-          } else if (words.length > 0) {
-            const ayahWords = normalizedAyah.split(/\s+/);
-            let matchedWords = 0;
-            let partialMatches = 0;
-            for (const w of words) {
-              if (ayahWords.includes(w)) matchedWords++;
-              else if (ayahWords.some((aw: string) => aw.startsWith(w) || w.startsWith(aw) || aw.includes(w))) partialMatches++;
-            }
-            const exactRatio = matchedWords / words.length;
-            const partialRatio = partialMatches / words.length;
-            score = exactRatio * 0.8 + partialRatio * 0.4;
-          }
-          if (score > 0.4 && score > bestScore) {
-            bestScore = score;
-            best = { s: item.s, a: item.a, t: item.t };
-            if (bestScore >= 0.98) break;
-          }
-        }
-
-        if (best) {
-          setMatchedVerseText(best.t);
-          setMatchScore(bestScore);
-          setMatchedSurah(best.s);
-          setMatchedAyah(best.a);
-          onNavigate(best.s, best.a);
-          try { console.log('[voice-ui] navigate global', { surah: best.s, ayah: best.a, score: bestScore }); } catch {}
-          try { stopListening(); } catch {}
-          setTimeout(() => {
-            setIsOpen(false);
-            setMatchedVerseText("");
-            setMatchScore(0);
-            setMatchedSurah(null);
-            setMatchedAyah(null);
-            setLastProcessedTranscript("");
-          }, 500);
-        }
-      } catch (error: any) {
-        try { console.error('[voice-ui] error', error?.message || error); } catch {}
-        setMatchedVerseText("");
-        setMatchScore(0);
-        setMatchedSurah(null);
-        setMatchedAyah(null);
-      } finally {
-        setIsSearching(false);
-      }
-    };
-
-    searchGlobal();
-  }, [finalTranscript, transcript, lastProcessedTranscript, onNavigate, mode, onHadithSearch]);
-
-  const handleTextSearch = async (value: string) => {
-    setTextSearchInput(value);
-
-    const q = value.trim();
-    if (q.length < 2) {
-      setTextSearchResults([]);
-      return;
+  // Hadith mode voice handling.
+  useEffect(() => {
+    if (mode !== "hadith") return;
+    const t = finalTranscript || transcript;
+    if (!t || t === lastProcessedTranscript) return;
+    setLastProcessedTranscript(t);
+    const q = t.trim();
+    if (onHadithSearch && q.length > 0) {
+      const nums = extractNumbers(q);
+      onHadithSearch(nums.length > 0 ? String(nums[0]) : q);
+      setIsOpen(false);
+      resetDialogState();
     }
+  }, [finalTranscript, transcript, lastProcessedTranscript, mode, onHadithSearch]);
 
-    const normalizedSearch = normalizeArabic(containsArabic(q) ? q : transliterateBasic(q));
-    const corpusKey = "quran-corpus-uthmani-v1";
-    let corpus: { s: number; a: number; t: string; n: string }[] | null = null;
-    try {
-      const cached = localStorage.getItem(corpusKey);
-      if (cached) {
-        corpus = JSON.parse(cached);
-      } else {
-        const res = await fetch("https://api.alquran.cloud/v1/quran/quran-uthmani");
-        const json = await res.json();
-        const surahs = json?.data?.surahs || [];
-        const arr: { s: number; a: number; t: string; n: string }[] = [];
-        for (const surah of surahs) {
-          for (const ayah of surah.ayahs) {
-            const text = ayah.text || "";
-            const n = normalizeArabic(text);
-            arr.push({ s: surah.number, a: ayah.numberInSurah, t: text, n });
-          }
-        }
-        corpus = arr;
-        try { localStorage.setItem(corpusKey, JSON.stringify(arr)); } catch {}
-      }
-    } catch {}
-
-    let ranked: { s: number; a: number; t: string; score: number }[] = [];
-    const words = normalizedSearch.split(/\s+/).filter(w => w.length > 1);
-    for (const item of corpus || []) {
-      const normalizedAyah = item.n;
-      let score = 0;
-      if (normalizedAyah === normalizedSearch) {
-        score = 1.0;
-      } else if (normalizedAyah.includes(normalizedSearch)) {
-        score = 0.95;
-      } else if (normalizedAyah.startsWith(normalizedSearch)) {
-        score = 0.9;
-      } else if (words.length > 0) {
-        const ayahWords = normalizedAyah.split(/\s+/);
-        let matchedWords = 0;
-        let partialMatches = 0;
-        for (const w of words) {
-          if (ayahWords.includes(w)) matchedWords++;
-          else if (ayahWords.some((aw: string) => aw.startsWith(w) || w.startsWith(aw) || aw.includes(w))) partialMatches++;
-        }
-        const exactRatio = matchedWords / words.length;
-        const partialRatio = partialMatches / words.length;
-        score = exactRatio * 0.8 + partialRatio * 0.4;
-      }
-      if (score > 0.4) {
-        ranked.push({ s: item.s, a: item.a, t: item.t, score });
-      }
-    }
-    ranked.sort((a, b) => b.score - a.score);
-    const top = ranked.slice(0, 10).map(r => ({ s: r.s, a: r.a, t: r.t }));
-    setTextSearchResults(top);
-  };
-
-  const handleSelectGlobalResult = (res: { s: number; a: number; t: string }) => {
-    setMatchedVerseText(res.t);
-    setMatchScore(1.0);
-    setMatchedSurah(res.s);
-    setMatchedAyah(res.a);
+  const handleSelectResult = (res: SearchResult) => {
     onNavigate(res.s, res.a);
-    try { console.log('[voice-ui] navigate selection', { surah: res.s, ayah: res.a }); } catch {}
     try { stopListening(); } catch {}
     setTimeout(() => {
       setIsOpen(false);
-      setMatchedVerseText("");
-      setMatchScore(0);
-      setMatchedSurah(null);
-      setMatchedAyah(null);
-      setTextSearchInput("");
-      setTextSearchResults([]);
-    }, 500);
+      resetDialogState();
+    }, 400);
   };
 
   const handleDialogOpenChange = (open: boolean) => {
     setIsOpen(open);
     if (open) {
       setActiveTab("voice");
-      setLastProcessedTranscript("");
-      setMatchedVerseText("");
-      setMatchScore(0);
-      setMatchedSurah(null);
-      setMatchedAyah(null);
-      setTextSearchInput("");
-      setTextSearchResults([]);
-      setIsSearching(false);
+      resetDialogState();
       try { requestPermission(); } catch {}
     } else {
       stopListening();
-      setMatchedVerseText("");
-      setMatchScore(0);
-      setMatchedSurah(null);
-      setMatchedAyah(null);
-      setLastProcessedTranscript("");
-      setTextSearchInput("");
-      setTextSearchResults([]);
-      setIsSearching(false);
+      resetDialogState();
     }
   };
 
-  const surahName = matchedSurah && surahs ? surahs.find(s => s.number === matchedSurah)?.englishName : "";
+  const toggleType = (key: SearchTypeKey) => {
+    setSearchTypes((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <>
@@ -456,158 +358,242 @@ export function VoiceRecognitionButton({
         size="icon"
         onClick={() => { setActiveTab("voice"); setIsOpen(true); try { requestPermission(); } catch {} }}
         data-testid="button-voice-recognition"
-        title="Voice search"
+        title="Voice & text search"
       >
         <Mic className={`w-4 h-4 ${isListening ? "animate-pulse" : ""}`} />
       </Button>
 
-      <Dialog open={isOpen} onOpenChange={handleDialogOpenChange}>
-        <DialogContent className="w-[96vw] max-w-md sm:max-w-lg sm:w-auto p-4">
-          <DialogHeader>
-            <DialogTitle>{mode === "hadith" ? "Search Hadith" : "Search Ayah"}</DialogTitle>
-            <DialogDescription>
-              {mode === "hadith" ? "Speak the hadith text or number" : "Say Surah number or recite any Ayah"}
-            </DialogDescription>
-          </DialogHeader>
+      <Drawer open={isOpen} onOpenChange={handleDialogOpenChange}>
+        <DrawerContent
+          className={`mx-auto mt-0 w-full max-w-[480px] rounded-t-2xl border-border p-0 ${
+            mode === "hadith" ? "h-auto" : "h-[88vh]"
+          }`}
+        >
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+          <DrawerHeader className="px-0 text-left">
+            <DrawerTitle>{mode === "hadith" ? "Search Hadith" : "Search the Quran"}</DrawerTitle>
+            <DrawerDescription>
+              {mode === "hadith"
+                ? "Speak the hadith text or number"
+                : "Search Arabic text, translations, words and topics — all matching ayahs are listed"}
+            </DrawerDescription>
+          </DrawerHeader>
 
-          <Tabs value={activeTab} onValueChange={(val) => { setActiveTab(val); if (val === 'voice') { try { requestPermission(); } catch {} startListening(); } else { stopListening(); } }} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="voice">Voice</TabsTrigger>
-              <TabsTrigger value="search">Text Search</TabsTrigger>
-            </TabsList>
+          {/* Input method switch */}
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant={activeTab === "voice" ? "default" : "outline"}
+              size="sm"
+              onClick={() => { setActiveTab("voice"); try { requestPermission(); } catch {} startListening(); }}
+            >
+              <Mic className="w-4 h-4 mr-2" /> Voice
+            </Button>
+            <Button
+              variant={activeTab === "text" ? "default" : "outline"}
+              size="sm"
+              onClick={() => { setActiveTab("text"); stopListening(); }}
+            >
+              <Search className="w-4 h-4 mr-2" /> Text
+            </Button>
+          </div>
 
-            <TabsContent value="voice" className="space-y-4">
+          {/* Voice language selector */}
+          {activeTab === "voice" && mode !== "hadith" && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Speak in:</span>
+              {VOICE_LANGS.map((l) => (
+                <Button
+                  key={l.id}
+                  size="sm"
+                  variant={voiceLang === l.id ? "secondary" : "ghost"}
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setVoiceLang(l.id)}
+                >
+                  {l.label}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {activeTab === "voice" ? (
+            <div className="space-y-3">
               <div
-                className={`p-6 rounded-lg border-2 transition-all ${
-                  isSearching
-                    ? "border-primary bg-primary/5"
-                    : isListening
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-background"
+                className={`p-4 rounded-lg border-2 transition-all ${
+                  isSearching || isListening ? "border-primary bg-primary/5" : "border-border bg-background"
                 }`}
               >
-                <div className="flex items-center gap-3 mb-3">
-                  {isSearching ? (
-                    <Volume2 className="w-5 h-5 animate-pulse text-primary" />
-                  ) : (
-                    <Volume2
-                      className={`w-5 h-5 ${isListening ? "animate-pulse text-primary" : ""}`}
-                    />
-                  )}
+                <div className="flex items-center gap-3 mb-2">
+                  <Volume2 className={`w-5 h-5 ${isSearching || isListening ? "animate-pulse text-primary" : ""}`} />
                   <span className="font-medium">
-                    {isSearching 
-                      ? "Searching..." 
-                      : isListening 
-                      ? "Listening..." 
-                      : "Ready"}
+                    {isSearching ? "Searching..." : isListening ? "Listening..." : "Ready"}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  {isSearching
-                    ? (mode === "hadith" ? "Searching hadith..." : "Searching across all 114 Surahs...")
-                    : (mode === "hadith" ? "Speak hadith text or number" : "Say Surah number or recite any Ayah")}
+                  {mode === "hadith"
+                    ? "Speak hadith text or number"
+                    : isSearching
+                    ? "Searching across all 114 Surahs..."
+                    : "Say a surah number/name, or recite any ayah / say a keyword"}
                 </p>
               </div>
 
               {(interimTranscript || transcript) && (
-                <div className="p-4 rounded-lg bg-secondary/50 border border-border">
-                  <p className="text-xs text-muted-foreground mb-2">Recognized:</p>
+                <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <p className="text-xs text-muted-foreground mb-1">Recognized:</p>
                   <p className="text-sm font-medium line-clamp-3 dir-rtl">{interimTranscript || transcript}</p>
                 </div>
               )}
 
               {error && (
-                <div className="p-4 rounded-lg bg-destructive/10 border border-destructive/30">
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30">
                   <p className="text-sm text-destructive">{error}</p>
-                </div>
-              )}
-
-              {matchedVerseText && matchedSurah && matchedAyah && (
-                <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/30">
-                  <p className="text-xs text-muted-foreground mb-2">Found ({Math.round(matchScore * 100)}%):</p>
-                  <p className="text-sm font-medium dir-rtl mb-3 line-clamp-3">
-                    {matchedVerseText}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Surah {matchedSurah}{surahName ? ` (${surahName})` : ""}, Verse {matchedAyah}
-                  </p>
                 </div>
               )}
 
               <div className="flex gap-2">
                 {isListening && (
-                  <Button
-                    variant="destructive"
-                    onClick={stopListening}
-                    className="flex-1 gap-2"
-                  >
-                    <X className="w-4 h-4" />
-                    Stop
+                  <Button variant="destructive" onClick={stopListening} className="flex-1 gap-2">
+                    <X className="w-4 h-4" /> Stop
                   </Button>
                 )}
-                {!isListening && !matchedVerseText && transcript && !isSearching && (
+                {!isListening && !isSearching && (
                   <Button
-                    onClick={() => {
-                      setLastProcessedTranscript("");
-                      startListening();
-                    }}
+                    onClick={() => { setLastProcessedTranscript(""); startListening(); }}
                     className="flex-1"
                   >
-                    Try Again
+                    {transcript ? "Try Again" : "Start Listening"}
                   </Button>
                 )}
-                <Button
-                  variant="outline"
-                  onClick={() => handleDialogOpenChange(false)}
-                  className="flex-1"
-                >
-                  Close
-                </Button>
               </div>
-            </TabsContent>
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder={mode === "hadith" ? "Search hadith..." : "Type Arabic, English or Urdu..."}
+                value={textSearchInput}
+                onChange={(e) => {
+                  setTextSearchInput(e.target.value);
+                  if (mode === "hadith") {
+                    if (e.target.value.trim().length >= 3 && onHadithSearch) onHadithSearch(e.target.value.trim());
+                  } else {
+                    runSearch(e.target.value);
+                  }
+                }}
+                className="pl-10"
+                autoFocus
+              />
+            </div>
+          )}
 
-            <TabsContent value="search" className="space-y-4">
-              <div className="space-y-4">
-                <div className="relative">
-                  <Search className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Type Arabic text..."
-                    value={textSearchInput}
-                    onChange={(e) => handleTextSearch(e.target.value)}
-                    className="pl-10"
-                    dir="rtl"
-                  />
+          {/* Search-type toggles (Quran only) */}
+          {mode !== "hadith" && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <ListFilter className="w-3.5 h-3.5" /> Search in
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {SEARCH_TYPE_LABELS.map((t) => (
+                  <Button
+                    key={t.id}
+                    size="sm"
+                    variant={searchTypes[t.id] ? "default" : "outline"}
+                    className="h-7 px-2 text-xs"
+                    onClick={() => toggleType(t.id)}
+                  >
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+              {selectedTypes.length === 0 && (
+                <p className="text-xs text-amber-600">Select at least one search type.</p>
+              )}
+              {quickTopics.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {quickTopics.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => { setTextSearchInput(t.label); setActiveTab("text"); runSearch(t.label); }}
+                      className="text-xs px-2 py-0.5 rounded-full border border-border hover:bg-accent transition-colors"
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
+              )}
+            </div>
+          )}
 
-                {textSearchResults.length > 0 ? (
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {textSearchResults.map((res, i) => (
-                      <button
-                        key={`${res.s}-${res.a}-${i}`}
-                        onClick={() => handleSelectGlobalResult(res)}
-                        className="w-full p-3 rounded-lg border border-border hover:bg-secondary/50 text-left transition-colors"
-                      >
-                        <p className="text-sm font-medium dir-rtl line-clamp-2 mb-1">
-                          {res.t}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Surah {res.s}{surahs ? (() => { const s = surahs.find(x => x.number === res.s); return s ? ` (${s.englishName})` : ""; })() : ""}, Verse {res.a}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                ) : textSearchInput.trim().length >= 2 ? (
-                  <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/30">
-                    <p className="text-sm text-amber-700 dark:text-amber-400">
-                      No verses found
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </TabsContent>
-          </Tabs>
-        </DialogContent>
-      </Dialog>
+          {/* Results (Quran only) */}
+          {mode !== "hadith" && (
+            <div className="space-y-2">
+              {isSearching && (
+                <p className="text-sm text-muted-foreground flex items-center gap-2">
+                  <Volume2 className="w-4 h-4 animate-pulse" /> Searching…
+                </p>
+              )}
+
+              {searchError && <p className="text-sm text-destructive">{searchError}</p>}
+
+              {!isSearching && searchedFor && results.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {total} match{total === 1 ? "" : "es"} for “{searchedFor}” (showing top {results.length})
+                </p>
+              )}
+
+              {!isSearching && searchedFor && results.length === 0 && !searchError && (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                  <p className="text-sm text-amber-700 dark:text-amber-400">No verses found for “{searchedFor}”</p>
+                </div>
+              )}
+
+              {results.length > 0 && (
+                <div className="space-y-2">
+                  {results.map((res, i) => (
+                    <button
+                      key={`${res.s}-${res.a}-${i}`}
+                      onClick={() => handleSelectResult(res)}
+                      className="w-full p-3 rounded-lg border border-border hover:bg-secondary/50 text-left transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-semibold text-primary">
+                          {res.s}. {res.sen} ({res.a})
+                        </span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">
+                          {Math.round(res.score * 100)}%
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium dir-rtl mb-1 line-clamp-2">{res.ar}</p>
+                      {res.en && (
+                        <p className="text-xs text-muted-foreground line-clamp-2">{res.en}</p>
+                      )}
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {res.matched.slice(0, 3).map((m, j) => (
+                          <Badge key={j} variant="secondary" className="text-[10px] px-1.5 py-0">
+                            {matchLabel(m)}
+                          </Badge>
+                        ))}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <Button variant="outline" onClick={() => handleDialogOpenChange(false)}>
+              Close
+            </Button>
+          </div>
+          {mode !== "hadith" && currentSurah > 0 && activeTab === "voice" && !searchedFor && (
+            <p className="text-[11px] text-muted-foreground text-center">
+              Tip: say “Surah Al-Fatiha” to jump, or “mercy” to see every matching ayah.
+            </p>
+          )}
+          </div>
+        </DrawerContent>
+      </Drawer>
     </>
   );
 }
