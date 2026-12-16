@@ -486,7 +486,7 @@ export default function QuranReader() {
   }
 
   return (
-    <div className={cn("min-h-screen pb-32", readerBgClass(settings.readerBg))}>
+    <div className={cn("min-h-full pb-4", readerBgClass(settings.readerBg))}>
       <TopNav title="Al-Quran Al-Kareem" subtitle="The Noble Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="quran" />
       
       {surahs && (
@@ -704,7 +704,7 @@ export default function QuranReader() {
         </div>
       )}
 
-      <main className={`max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-8 sm:pt-12 lg:pt-16 pb-64 md:pb-48`}>
+      <main className={`max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-8 sm:pt-12 lg:pt-16 pb-16`}>
           {lastRead && (lastRead.surah !== selectedSurah || lastRead.ayah !== currentVerse) && (
             <div className="mb-8 flex flex-col sm:flex-row items-center justify-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
               <p className="text-sm text-muted-foreground">
@@ -842,7 +842,7 @@ export default function QuranReader() {
       
 
       {verses && (
-        <div className={`md:hidden fixed right-4 z-50 transition-all duration-300 bottom-[calc(12rem+max(env(safe-area-inset-bottom,0px),20px))]`}>
+        <div className={`md:hidden fixed right-4 z-50 transition-all duration-300 bottom-36`}>
           <VoiceRecognitionButton
             verses={verses}
             surahs={surahs}

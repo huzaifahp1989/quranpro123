@@ -54,14 +54,16 @@ function App() {
       <SettingsProvider>
         <I18nProvider>
           <TooltipProvider>
-            <div className="min-h-screen w-full bg-muted/50 font-sans antialiased">
-              <div className="relative mx-auto flex min-h-screen w-full max-w-[480px] flex-col bg-background shadow-2xl ring-1 ring-border/60">
-                <div className="flex-1 pb-28">
+            <div className="h-[100dvh] w-full overflow-hidden bg-muted/50 font-sans antialiased">
+              <div className="relative mx-auto flex h-full w-full max-w-[480px] flex-col bg-background shadow-2xl ring-1 ring-border/60">
+                <div className="flex-1 overflow-y-auto overscroll-contain">
                   <Router />
                 </div>
+                {/* Docked player row — rendered here via portal so it never overlays the content */}
+                <div id="player-slot" className="shrink-0" />
+                <BottomNav />
               </div>
             </div>
-            <BottomNav />
             <Toaster />
           </TooltipProvider>
         </I18nProvider>

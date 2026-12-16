@@ -16,7 +16,7 @@ export function BottomNav() {
   const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
 
   return (
-    <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-[480px] -translate-x-1/2 border-t border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-safe">
+    <div className="w-full shrink-0 border-t border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-safe">
       <div className="flex h-16 items-stretch justify-around px-1">
         {navItems.map((item) => {
           const active = isActive(item.href);

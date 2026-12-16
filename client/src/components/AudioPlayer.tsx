@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Play, Pause, SkipBack, SkipForward, Volume2, Repeat, Square, Zap, X, ChevronUp, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -339,12 +340,14 @@ export function AudioPlayer({
 
   const currentReciter = availableReciters.find(r => r.identifier === selectedReciter);
 
-  return (
+  // Render the player into the docked footer slot (outside the scroll area) so it
+  // never overlays the verses. Falls back to inline rendering if the slot is absent.
+  const playerSlot = typeof document !== "undefined" ? document.getElementById("player-slot") : null;
+
+  const playerBar = (
     <>
-      <audio ref={audioRef} preload="auto" />
-      
       {visible && minimized && (
-        <div className={`fixed ${hasBottomNav ? 'bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),20px))]' : 'bottom-0'} left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-t border-border z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]`}>
+        <div className="w-full border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
           <div
             className="w-full h-1 bg-secondary cursor-pointer"
             onClick={(e) => {
@@ -387,7 +390,7 @@ export function AudioPlayer({
       )}
 
       {visible && !minimized && (
-        <div className={`fixed ${hasBottomNav ? 'bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),20px))]' : 'bottom-0'} left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-t border-border z-40 pb-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]`}>
+        <div className="w-full border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pb-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
           {/* Progress bar at the top edge */}
           <div className="w-full h-1 bg-secondary cursor-pointer group" onClick={(e) => {
             if (!audioUrl) return;
@@ -569,6 +572,13 @@ export function AudioPlayer({
           </div>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <>
+      <audio ref={audioRef} preload="auto" />
+      {playerSlot ? createPortal(playerBar, playerSlot) : playerBar}
     </>
   );
 }
