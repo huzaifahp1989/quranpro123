@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, BookOpen, Play, Mic, Settings2, Eye, EyeOff, CornerDownRight } from "lucide-react";
+import { Loader2, BookOpen, Play, Mic, Settings2, Eye, EyeOff, CornerDownRight, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -46,6 +46,7 @@ export default function QuranReader() {
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isPlayerVisible, setIsPlayerVisible] = useState(false);
   const [playerMinimized, setPlayerMinimized] = useState(false);
+  const [controlsCollapsed, setControlsCollapsed] = useState(false);
   const [shouldAutoPlay, setShouldAutoPlay] = useState(false);
   const [playMode, setPlayMode] = useState<'single' | 'continuous'>('continuous');
   const [pendingNavigation, setPendingNavigation] = useState<{ surah: number; ayah: number } | null>(null);
@@ -305,6 +306,13 @@ export default function QuranReader() {
     if (isAudioPlaying) setPlayerMinimized(true);
   }, [isAudioPlaying]);
 
+  // Collapse the surah/reciter control panel while listening so it doesn't take
+  // up screen space; restore it when playback stops. Manual toggling persists
+  // during playback since this only runs when the playing state changes.
+  useEffect(() => {
+    setControlsCollapsed(isAudioPlaying);
+  }, [isAudioPlaying]);
+
   const openNoteEditor = (ayah: number) => {
     const existing = noteFor(selectedSurah, ayah);
     setNoteTarget(ayah);
@@ -491,6 +499,25 @@ export default function QuranReader() {
       
       {surahs && (
         <div className="sticky top-16 z-30 bg-background/95 backdrop-blur border-b border-border">
+          {controlsCollapsed ? (
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3 px-3 py-2 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-primary" />
+                <span className="truncate text-sm font-medium">
+                  {currentSurah ? `${currentSurah.number}. ${currentSurah.englishName}` : "Now playing"}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0 gap-1"
+                onClick={() => setControlsCollapsed(false)}
+                data-testid="btn-expand-controls"
+              >
+                <ChevronDown className="h-4 w-4" /> Show
+              </Button>
+            </div>
+          ) : (
           <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3">
             <div className="flex items-center gap-2 mb-3 overflow-x-auto pb-1 scrollbar-hide -mx-3 px-3 sm:mx-0 sm:px-0">
               <Button 
@@ -560,6 +587,18 @@ export default function QuranReader() {
                   <span className="hidden sm:inline">Settings</span>
                 </Button>
               </Link>
+
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setControlsCollapsed(true)}
+                className="shrink-0 gap-2 text-muted-foreground hover:text-primary"
+                data-testid="btn-minimize-controls"
+                title="Minimize controls"
+              >
+                <ChevronUp className="w-4 h-4" />
+                <span className="hidden sm:inline">Minimize</span>
+              </Button>
 
               {(isAudioPlaying && !isPlayerVisible) && (
                 <Button
@@ -701,6 +740,7 @@ export default function QuranReader() {
               />
             </div>
           </div>
+          )}
         </div>
       )}
 
