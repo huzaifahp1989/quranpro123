@@ -45,6 +45,7 @@ export default function QuranReader() {
   });
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isPlayerVisible, setIsPlayerVisible] = useState(false);
+  const [playerMinimized, setPlayerMinimized] = useState(false);
   const [shouldAutoPlay, setShouldAutoPlay] = useState(false);
   const [playMode, setPlayMode] = useState<'single' | 'continuous'>('continuous');
   const [pendingNavigation, setPendingNavigation] = useState<{ surah: number; ayah: number } | null>(null);
@@ -376,6 +377,8 @@ export default function QuranReader() {
     setShouldAutoPlay(true);
     // Show player UI when selecting a verse so it doesn't close unexpectedly
     setIsPlayerVisible(true);
+    // Auto-minimize the player so it stays out of the way of the ayat being read
+    setPlayerMinimized(true);
     // Ensure we signal playing so the component stays mounted
     setIsAudioPlaying(true);
     setPlayMode('single');
@@ -396,6 +399,7 @@ export default function QuranReader() {
     setCurrentVerse(verseNumberInSurah);
     setShouldAutoPlay(true);
     setIsPlayerVisible(true);
+    setPlayerMinimized(false);
     setPlayMode('continuous');
 
     // Scroll the verse into view
@@ -746,6 +750,7 @@ export default function QuranReader() {
                       setCurrentVerse(1);
                       setShouldAutoPlay(true);
                       setIsPlayerVisible(true);
+                      setPlayerMinimized(false);
                       setPlayMode('continuous');
                       setIsAudioPlaying(true);
                     }}
@@ -883,6 +888,8 @@ export default function QuranReader() {
       {verses && verses.length > 0 && (isPlayerVisible || isAudioPlaying || shouldAutoPlay) && (
         <AudioPlayer
           visible={isPlayerVisible}
+          minimized={playerMinimized}
+          onMinimizeToggle={() => setPlayerMinimized((v) => !v)}
           audioUrl={audioUrl}
           currentVerse={currentVerse}
           totalVerses={verses.length}
@@ -895,10 +902,11 @@ export default function QuranReader() {
           onPlayingChange={setIsAudioPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isAudioPlaying}
-          hasBottomNav={false}
+          hasBottomNav={true}
           onClose={() => {
             setIsPlayerVisible(false);
             setIsAudioPlaying(false);
+            setPlayerMinimized(false);
           }}
           onEnded={handleAudioEnded}
         />

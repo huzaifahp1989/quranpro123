@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Play, Pause, SkipBack, SkipForward, Volume2, Repeat, Square, Zap, X } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, Volume2, Repeat, Square, Zap, X, ChevronUp, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
@@ -22,6 +22,8 @@ interface AudioPlayerProps {
   hasBottomNav?: boolean;
   onClose?: () => void;
   onEnded?: () => void;
+  minimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export function AudioPlayer({
@@ -40,6 +42,8 @@ export function AudioPlayer({
   hasBottomNav = true,
   onClose,
   onEnded: externalOnEnded,
+  minimized = false,
+  onMinimizeToggle,
   visible = true
 }: AudioPlayerProps & { visible?: boolean }) {
   const [isPlaying, setIsPlaying] = useState(false);
@@ -339,8 +343,51 @@ export function AudioPlayer({
     <>
       <audio ref={audioRef} preload="auto" />
       
-      {visible && (
-        <div className={`fixed ${hasBottomNav ? 'bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),20px))]' : 'bottom-0'} md:bottom-0 left-0 right-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-t border-border z-40 pb-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]`}>
+      {visible && minimized && (
+        <div className={`fixed ${hasBottomNav ? 'bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),20px))]' : 'bottom-0'} left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-t border-border z-40 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]`}>
+          <div
+            className="w-full h-1 bg-secondary cursor-pointer"
+            onClick={(e) => {
+              if (!audioUrl) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const percent = (e.clientX - rect.left) / rect.width;
+              handleSeek([percent * (duration || 100)]);
+            }}
+          >
+            <div
+              className="h-full bg-primary transition-all duration-100 ease-linear"
+              style={{ width: `${(currentTime / (duration || 100)) * 100}%` }}
+            />
+          </div>
+          <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2 pb-3">
+            <Button
+              size="icon"
+              className="h-10 w-10 shrink-0 rounded-full shadow-md"
+              onClick={togglePlayPause}
+              disabled={!audioUrl || isLoading}
+            >
+              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
+            </Button>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">Verse {currentVerse} of {totalVerses}</span>
+              <span className="block truncate text-xs text-muted-foreground">{currentReciter?.name}</span>
+            </div>
+            {onMinimizeToggle && (
+              <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={onMinimizeToggle} title="Expand player">
+                <ChevronUp className="w-5 h-5" />
+              </Button>
+            )}
+            {onClose && (
+              <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={onClose} title="Close player">
+                <X className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {visible && !minimized && (
+        <div className={`fixed ${hasBottomNav ? 'bottom-[calc(4rem+max(env(safe-area-inset-bottom,0px),20px))]' : 'bottom-0'} left-1/2 w-full max-w-[480px] -translate-x-1/2 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 border-t border-border z-40 pb-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]`}>
           {/* Progress bar at the top edge */}
           <div className="w-full h-1 bg-secondary cursor-pointer group" onClick={(e) => {
             if (!audioUrl) return;
@@ -357,6 +404,17 @@ export function AudioPlayer({
           </div>
 
           <div className="max-w-5xl mx-auto px-4 py-3 relative">
+            {onMinimizeToggle && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute left-1/2 -translate-x-1/2 -top-3 h-6 w-9 rounded-full bg-background/80 shadow-sm border hover:bg-accent"
+                onClick={onMinimizeToggle}
+                title="Minimize player"
+              >
+                <ChevronDown className="w-4 h-4" />
+              </Button>
+            )}
             {onClose && (
               <Button
                 variant="ghost"
