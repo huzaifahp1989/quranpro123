@@ -37,7 +37,7 @@ import {
   isSurahReciterId,
   buildSurahAudioUrl,
 } from "@/lib/reciters";
-import { useReciterTimings, type AyahSeekTarget } from "@/lib/ayah-timings";
+import { useReciterTimings, useTimedReciterNames, normalizeReciterName, type AyahSeekTarget } from "@/lib/ayah-timings";
 import {
   addRecentlyPlayed,
   readFavouriteReciters,
@@ -255,6 +255,7 @@ export default function Listen() {
 
   // Ayah start offsets so a tapped ayah plays exactly inside a whole-surah track.
   const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
+  const timedReciterNames = useTimedReciterNames();
 
   // Keep the URL in sync so a listened surah is shareable / bookmarkable.
   useEffect(() => {
@@ -491,7 +492,11 @@ export default function Listen() {
                     <span className="font-medium">{r.name}</span>
                     <span className="text-xs text-muted-foreground">
                       {r.style}
-                      {r.source === "surah" ? " · Full surah" : ""}
+                      {r.source === "surah"
+                        ? timedReciterNames.has(normalizeReciterName(r.name))
+                          ? " · Full surah · exact ayah"
+                          : " · Full surah · from start"
+                        : ""}
                     </span>
                   </div>
                 </SelectItem>

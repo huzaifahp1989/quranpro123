@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSettings } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
 import { useReciterCatalog } from "@/lib/reciters";
+import { useTimedReciterNames, normalizeReciterName } from "@/lib/ayah-timings";
 
 const TAFSIR_EDITIONS = [
   { id: "en-tafisr-ibn-kathir", name: "Tafsir Ibn Kathir" },
@@ -31,6 +32,8 @@ export default function Settings() {
   const { settings, updateSettings, resetSettings, toggleTheme } = useSettings();
   const { todayCount, streak, totalAyahs } = useReadingLog();
   const { catalog } = useReciterCatalog();
+  // Flags which whole-surah reciters can jump to an exact ayah.
+  const timedReciterNames = useTimedReciterNames();
   const [goalInput, setGoalInput] = useState(settings.dailyGoal.toString());
 
   const goalProgress = settings.dailyGoal > 0
@@ -216,7 +219,14 @@ export default function Settings() {
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {catalog.map((r) => (
-                    <SelectItem key={r.identifier} value={r.identifier}>{r.name}</SelectItem>
+                    <SelectItem key={r.identifier} value={r.identifier}>
+                      {r.name}
+                      {r.source === "surah"
+                        ? timedReciterNames.has(normalizeReciterName(r.name))
+                          ? " · exact ayah"
+                          : " · from start"
+                        : ""}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>

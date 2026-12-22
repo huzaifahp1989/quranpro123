@@ -31,7 +31,7 @@ interface DatasetReciterFile {
 }
 
 /** Lowercase + drop everything but a–z0–9 so names match across both sources. */
-function normalizeName(name: string | undefined | null): string {
+export function normalizeReciterName(name: string | undefined | null): string {
   return (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
@@ -57,6 +57,40 @@ const UNTRACKED: ReciterTimings = {
   isTracked: false,
 };
 
+/** Loads the dataset index once and maps normalised reciter name -> dataset id. */
+async function fetchReciterIndex(): Promise<Map<string, string>> {
+  const res = await fetch(INDEX_URL);
+  if (!res.ok) throw new Error("Failed to load ayah timing index");
+  const json = await res.json();
+  const list: DatasetIndexEntry[] = Array.isArray(json?.reciters)
+    ? json.reciters
+    : Array.isArray(json)
+      ? json
+      : [];
+  const map = new Map<string, string>();
+  for (const entry of list) {
+    const key = normalizeReciterName(entry?.name);
+    if (key && entry?.id && !map.has(key)) map.set(key, entry.id);
+  }
+  return map;
+}
+
+/**
+ * Normalised names of every reciter the timings dataset covers, so reciter
+ * pickers can flag which whole-surah reciters jump to an exact ayah. Shares the
+ * index query with `useReciterTimings` (same key, so only one network call).
+ */
+export function useTimedReciterNames(): Set<string> {
+  const { data } = useQuery<Map<string, string>>({
+    queryKey: AYAH_TIMINGS_INDEX_KEY,
+    staleTime: ONE_DAY,
+    gcTime: ONE_DAY,
+    retry: 1,
+    queryFn: fetchReciterIndex,
+  });
+  return useMemo(() => new Set(data ? data.keys() : []), [data]);
+}
+
 /**
  * Resolves ayah start offsets for a reciter by matching its name against the
  * timestamps dataset. Disable for per-ayah reciters (their files are already a
@@ -72,27 +106,12 @@ export function useReciterTimings(
     gcTime: ONE_DAY,
     enabled,
     retry: 1,
-    queryFn: async () => {
-      const res = await fetch(INDEX_URL);
-      if (!res.ok) throw new Error("Failed to load ayah timing index");
-      const json = await res.json();
-      const list: DatasetIndexEntry[] = Array.isArray(json?.reciters)
-        ? json.reciters
-        : Array.isArray(json)
-          ? json
-          : [];
-      const map = new Map<string, string>();
-      for (const entry of list) {
-        const key = normalizeName(entry?.name);
-        if (key && entry?.id && !map.has(key)) map.set(key, entry.id);
-      }
-      return map;
-    },
+    queryFn: fetchReciterIndex,
   });
 
   const datasetId = useMemo(() => {
     if (!enabled || !indexQuery.data) return null;
-    return indexQuery.data.get(normalizeName(reciterName)) ?? null;
+    return indexQuery.data.get(normalizeReciterName(reciterName)) ?? null;
   }, [enabled, indexQuery.data, reciterName]);
 
   const timingsQuery = useQuery<Map<number, DatasetSurah>>({

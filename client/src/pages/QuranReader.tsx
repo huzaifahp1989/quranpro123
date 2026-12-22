@@ -39,7 +39,7 @@ import {
   isSurahReciterId,
   buildSurahAudioUrl,
 } from "@/lib/reciters";
-import { useReciterTimings, type AyahSeekTarget } from "@/lib/ayah-timings";
+import { useReciterTimings, useTimedReciterNames, normalizeReciterName, type AyahSeekTarget } from "@/lib/ayah-timings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettings, readerBgClass } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
@@ -104,6 +104,7 @@ export default function QuranReader() {
 
   // Ayah start offsets so a tapped ayah plays exactly inside a whole-surah track.
   const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
+  const timedReciterNames = useTimedReciterNames();
   const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
   const seekKeyRef = useRef(0);
   // Remember which untimed reciter we've already told the user about.
@@ -860,7 +861,11 @@ export default function QuranReader() {
                           <span className="font-medium">{reciter.name}</span>
                           <span className="text-xs text-muted-foreground">
                             {reciter.style}
-                            {reciter.source === "surah" ? " · Full surah" : ""}
+                            {reciter.source === "surah"
+                              ? timedReciterNames.has(normalizeReciterName(reciter.name))
+                                ? " · Full surah · exact ayah"
+                                : " · Full surah · from start"
+                              : ""}
                           </span>
                         </div>
                       </SelectItem>
