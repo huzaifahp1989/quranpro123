@@ -51,6 +51,18 @@ import { cn } from "@/lib/utils";
 
 const TOTAL_QURAN_AYAHS = 6236;
 
+// The app scrolls an inner container (see the App shell), not the window, so
+// find the nearest vertically-scrolling ancestor to read or change its offset.
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let node: HTMLElement | null = el;
+  while (node) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 export default function QuranReader() {
   const { settings, updateSettings, toggleTheme } = useSettings();
   const theme = settings.theme;
@@ -115,6 +127,10 @@ export default function QuranReader() {
   const pendingReciterSeekRef = useRef(false);
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
+  // Floating "back to top" helper: lets readers jump straight back up to the
+  // controls (surah, reciter, jump-to-ayah) from deep inside a long surah.
+  const pageRootRef = useRef<HTMLDivElement>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   // QuranEnc translation edition chosen for the reading view ("" = default view).
   const quranEncKey = settings.quranEncTranslation;
@@ -536,6 +552,25 @@ export default function QuranReader() {
   useEffect(() => {
     setControlsCollapsed(isAudioPlaying);
   }, [isAudioPlaying]);
+
+  // Surface the "back to top" button once the reader is scrolled well down.
+  // Re-runs when the surah list finishes loading, since the reader renders a
+  // loading screen (without the root ref) until then.
+  useEffect(() => {
+    if (isSurahsLoading) return;
+    const scrollEl = findScrollContainer(pageRootRef.current);
+    if (!scrollEl) return;
+    const onScroll = () => setShowScrollTop(scrollEl.scrollTop > 480);
+    onScroll();
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    return () => scrollEl.removeEventListener("scroll", onScroll);
+  }, [isSurahsLoading]);
+
+  const scrollToTop = () => {
+    const scrollEl = findScrollContainer(pageRootRef.current);
+    if (scrollEl) scrollEl.scrollTo({ top: 0, behavior: "smooth" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // Remember the reciter as recently played when playback starts
   useEffect(() => {
@@ -1127,7 +1162,7 @@ export default function QuranReader() {
   }
 
   return (
-    <div className={cn("min-h-full pb-8", readerBgClass(settings.readerBg))}>
+    <div ref={pageRootRef} className={cn("min-h-full pb-8", readerBgClass(settings.readerBg))}>
       <TopNav title="Read Quran" subtitle="The Noble Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="quran" />
 
       {focusMode ? (
@@ -1326,6 +1361,20 @@ export default function QuranReader() {
             onNavigate={handleVoiceNavigate}
           />
         </div>
+      )}
+
+      {/* Back to top: jump back to the surah/reciter controls from deep in a long surah */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          aria-label="Scroll back to top"
+          title="Back to top"
+          data-testid="btn-scroll-top"
+          className="absolute bottom-4 left-4 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-border/70 bg-background/95 text-foreground shadow-card backdrop-blur transition-transform hover:scale-105 hover:bg-accent active:scale-95 sm:bottom-6 sm:left-6"
+        >
+          <ChevronsUp className="h-5 w-5" />
+        </button>
       )}
 
       {verses && verses.length > 0 && (isPlayerVisible || isAudioPlaying || shouldAutoPlay) && (
