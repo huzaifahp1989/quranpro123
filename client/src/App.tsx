@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "./i18n";
 import { SettingsProvider } from "@/lib/settings";
+import Home from "@/pages/Home";
 import QuranReader from "@/pages/QuranReader";
 import HadithBrowser from "@/pages/HadithBrowser";
 import KidsLearning from "@/pages/KidsLearning";
@@ -22,12 +23,29 @@ import Menu from "@/pages/Menu";
 import Settings from "@/pages/Settings";
 import HifzPlanner from "@/pages/HifzPlanner";
 import Notes from "@/pages/Notes";
+import Listen from "@/pages/Listen";
+import Reciters from "@/pages/Reciters";
+import Bookmarks from "@/pages/Bookmarks";
+import JuzIndex from "@/pages/JuzIndex";
+import Translations from "@/pages/Translations";
+import ReadingGoals from "@/pages/ReadingGoals";
+import ReadingHistory from "@/pages/ReadingHistory";
+import Reminders from "@/pages/Reminders";
 import { BottomNav } from "@/components/BottomNav";
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={QuranReader} />
+      <Route path="/" component={Home} />
+      <Route path="/read" component={QuranReader} />
+      <Route path="/listen" component={Listen} />
+      <Route path="/reciters" component={Reciters} />
+      <Route path="/bookmarks" component={Bookmarks} />
+      <Route path="/juz" component={JuzIndex} />
+      <Route path="/translations" component={Translations} />
+      <Route path="/goals" component={ReadingGoals} />
+      <Route path="/history" component={ReadingHistory} />
+      <Route path="/reminders" component={Reminders} />
       <Route path="/menu" component={Menu} />
       <Route path="/settings" component={Settings} />
       <Route path="/hifz" component={HifzPlanner} />
@@ -54,15 +72,16 @@ function App() {
       <SettingsProvider>
         <I18nProvider>
           <TooltipProvider>
-            <div className="h-[100dvh] w-full overflow-hidden bg-muted/50 font-sans antialiased">
-              <div className="relative mx-auto flex h-full w-full max-w-[480px] flex-col bg-background shadow-2xl ring-1 ring-border/60">
-                <div className="flex-1 overflow-y-auto overscroll-contain">
+            <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background font-sans antialiased">
+              {/* Scroll area with a floating nav button that sits above the docked player */}
+              <div className="relative min-h-0 flex-1">
+                <div className="scrollbar-thin h-full overflow-y-auto overscroll-contain">
                   <Router />
                 </div>
-                {/* Docked player row — rendered here via portal so it never overlays the content */}
-                <div id="player-slot" className="shrink-0" />
                 <BottomNav />
               </div>
+              {/* Docked player row — rendered here via portal so it never overlays content */}
+              <div id="player-slot" className="shrink-0" />
             </div>
             <Toaster />
           </TooltipProvider>

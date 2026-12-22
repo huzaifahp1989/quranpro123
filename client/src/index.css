@@ -82,6 +82,12 @@
 
   --gold-foreground: 40 60% 12%;
 
+  --gold-soft: 43 74% 90%;
+
+  --forest: 165 62% 15%;
+
+  --forest-foreground: 150 40% 98%;
+
   --destructive: 0 72% 48%;
 
   --destructive-foreground: 0 0% 100%;
@@ -98,6 +104,7 @@
   --font-serif: 'Source Serif Pro', serif;
   --font-mono: 'IBM Plex Mono', monospace;
   --font-arabic: 'Noto Naskh Arabic', 'Amiri Quran', 'Scheherazade New', serif;
+  --font-display: 'Reem Kufi', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --radius: 0.875rem; /* 8px */
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);
@@ -205,6 +212,12 @@
 
   --gold-foreground: 40 70% 10%;
 
+  --gold-soft: 43 45% 24%;
+
+  --forest: 165 48% 11%;
+
+  --forest-foreground: 150 30% 96%;
+
   --destructive: 0 70% 52%;
 
   --destructive-foreground: 0 0% 100%;
@@ -228,7 +241,7 @@
   --radius: 1.3rem;
   --spacing: 0.25rem;
   --font-mono: Menlo, monospace;
-  --font-sans: Open Sans, sans-serif;
+  --font-sans: 'Inter', sans-serif;
   --font-serif: Georgia, serif;
   --tracking-normal: 0em;
 
@@ -358,3 +371,220 @@
   .arabic-verse {
     word-spacing: 0.15em;
   }
+
+/* ============================================================
+   Quran Pro — premium design system
+   ============================================================ */
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100%;
+  }
+
+  /* Media should never overflow its container */
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+    height: auto;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.22);
+  }
+}
+
+@layer utilities {
+  /* Scrollbars */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Shared page container — keeps every page aligned on wide screens */
+  .page-shell {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  /* Subtle Islamic geometric lattice, drawn with gradients (no image weight) */
+  .islamic-pattern {
+    background-image:
+      repeating-linear-gradient(45deg, hsl(var(--gold) / 0.07) 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(-45deg, hsl(var(--gold) / 0.07) 0 1px, transparent 1px 26px);
+  }
+
+  .islamic-pattern-strong {
+    background-image:
+      repeating-linear-gradient(45deg, hsl(var(--gold) / 0.18) 0 1px, transparent 1px 22px),
+      repeating-linear-gradient(-45deg, hsl(var(--gold) / 0.18) 0 1px, transparent 1px 22px);
+  }
+
+  /* Deep emerald → forest green hero wash */
+  .bg-hero-gradient {
+    background-image:
+      radial-gradient(1100px 520px at 12% -10%, hsl(158 72% 34% / 0.9), transparent 62%),
+      radial-gradient(900px 460px at 92% 8%, hsl(174 62% 26% / 0.85), transparent 60%),
+      linear-gradient(140deg, hsl(165 64% 13%) 0%, hsl(160 68% 18%) 48%, hsl(163 70% 11%) 100%);
+  }
+
+  .bg-emerald-gradient {
+    background-image: linear-gradient(135deg, hsl(158 70% 30%), hsl(165 62% 17%));
+  }
+
+  .bg-gold-gradient {
+    background-image: linear-gradient(120deg, hsl(43 92% 58%), hsl(36 88% 46%));
+  }
+
+  .text-gradient-gold {
+    background-image: linear-gradient(100deg, hsl(43 95% 74%), hsl(38 90% 54%), hsl(46 96% 76%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .text-gradient-emerald {
+    background-image: linear-gradient(120deg, hsl(var(--primary)), hsl(174 62% 32%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Frosted panel */
+  .glass {
+    background-color: hsl(var(--background) / 0.72);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+  }
+
+  /* Comfortable Arabic reading rhythm */
+  .arabic-display {
+    font-family: var(--font-arabic);
+    direction: rtl;
+    unicode-bidi: isolate;
+    line-height: 2.15;
+    letter-spacing: 0;
+  }
+
+  .shadow-card {
+    box-shadow:
+      0 1px 2px hsl(160 40% 12% / 0.06),
+      0 12px 28px -18px hsl(160 40% 12% / 0.28);
+  }
+
+  .shadow-lift {
+    box-shadow:
+      0 2px 4px hsl(160 40% 12% / 0.06),
+      0 24px 48px -24px hsl(160 40% 12% / 0.35);
+  }
+
+  /* Entrance animations */
+  .animate-fade-up {
+    animation: qp-fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .animate-fade-in {
+    animation: qp-fade-in 0.5s ease-out both;
+  }
+  .animate-scale-in {
+    animation: qp-scale-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .animate-float {
+    animation: qp-float 6s ease-in-out infinite;
+  }
+  .anim-delay-100 {
+    animation-delay: 100ms;
+  }
+  .anim-delay-200 {
+    animation-delay: 200ms;
+  }
+  .anim-delay-300 {
+    animation-delay: 300ms;
+  }
+  .anim-delay-400 {
+    animation-delay: 400ms;
+  }
+  .anim-delay-500 {
+    animation-delay: 500ms;
+  }
+}
+
+@keyframes qp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes qp-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes qp-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-scale-in,
+  .animate-float {
+    animation: none !important;
+  }
+}

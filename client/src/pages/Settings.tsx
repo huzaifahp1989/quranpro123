@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSettings } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
-import { availableReciters } from "@shared/schema";
+import { useReciterCatalog } from "@/lib/reciters";
 
 const TAFSIR_EDITIONS = [
   { id: "en-tafisr-ibn-kathir", name: "Tafsir Ibn Kathir" },
@@ -30,6 +30,7 @@ const READER_BACKGROUNDS: { id: "default" | "sepia" | "night"; name: string }[] 
 export default function Settings() {
   const { settings, updateSettings, resetSettings, toggleTheme } = useSettings();
   const { todayCount, streak, totalAyahs } = useReadingLog();
+  const { catalog } = useReciterCatalog();
   const [goalInput, setGoalInput] = useState(settings.dailyGoal.toString());
 
   const goalProgress = settings.dailyGoal > 0
@@ -214,7 +215,7 @@ export default function Settings() {
               <Select value={settings.defaultReciter} onValueChange={(v) => updateSettings({ defaultReciter: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {availableReciters.map((r) => (
+                  {catalog.map((r) => (
                     <SelectItem key={r.identifier} value={r.identifier}>{r.name}</SelectItem>
                   ))}
                 </SelectContent>

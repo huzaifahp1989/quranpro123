@@ -1,43 +1,78 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, BookOpen, Play, Mic, Settings2, Eye, EyeOff, CornerDownRight, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Loader2,
+  BookOpen,
+  Play,
+  Mic,
+  Settings2,
+  Eye,
+  EyeOff,
+  CornerDownRight,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUp,
+  Minus,
+  Plus,
+  Type,
+  Sparkles,
+  History,
+  Bookmark,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SurahSelector } from "@/components/SurahSelector";
 import { VerseDisplay } from "@/components/VerseDisplay";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { TafseerPanel } from "@/components/TafseerPanel";
 import { VoiceRecognitionButton } from "@/components/VoiceRecognitionButton";
 import { TopNav } from "@/components/TopNav";
-import { Surah, VerseWithTranslations, Tafseer, availableReciters, allJuz } from "@shared/schema";
+import { Surah, VerseWithTranslations, Tafseer, allJuz } from "@shared/schema";
+import {
+  useReciterCatalog,
+  findReciter,
+  isSurahReciterId,
+  buildSurahAudioUrl,
+} from "@/lib/reciters";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettings, readerBgClass } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
 import { useNotes } from "@/hooks/use-notes";
+import { addRecentlyPlayed } from "@/lib/audio-prefs";
 import { cn } from "@/lib/utils";
 
- 
+const TOTAL_QURAN_AYAHS = 6236;
 
 export default function QuranReader() {
-  const { settings, toggleTheme } = useSettings();
+  const { settings, updateSettings, toggleTheme } = useSettings();
   const theme = settings.theme;
-  const { logAyahs, lastRead, setLastRead } = useReadingLog();
+  const { logAyahs, lastRead, setLastRead, todayCount, totalAyahs } = useReadingLog();
   const { noteFor, addNote, updateNote, deleteNote } = useNotes();
 
-  const [mode, setMode] = useState<'surah' | 'juz'>('surah');
+  const initialJuz = parseInt(new URLSearchParams(window.location.search).get("juz") || "");
+
+  const [mode, setMode] = useState<"surah" | "juz">(
+    Number.isFinite(initialJuz) && initialJuz >= 1 && initialJuz <= 30 ? "juz" : "surah"
+  );
   const [selectedSurah, setSelectedSurah] = useState(() => {
-    const s = parseInt(new URLSearchParams(window.location.search).get('surah') || '');
+    const s = parseInt(new URLSearchParams(window.location.search).get("surah") || "");
     return Number.isFinite(s) && s >= 1 && s <= 114 ? s : 1;
   });
-  const [selectedJuz, setSelectedJuz] = useState(1);
+  const [selectedJuz, setSelectedJuz] = useState(
+    Number.isFinite(initialJuz) && initialJuz >= 1 && initialJuz <= 30 ? initialJuz : 1
+  );
   const [currentVerse, setCurrentVerse] = useState(() => {
-    const a = parseInt(new URLSearchParams(window.location.search).get('ayah') || '');
+    const a = parseInt(new URLSearchParams(window.location.search).get("ayah") || "");
     return Number.isFinite(a) && a >= 1 ? a : 1;
   });
-  const [selectedReciter, setSelectedReciter] = useState(settings.defaultReciter);
+  const [selectedReciter, setSelectedReciter] = useState(
+    new URLSearchParams(window.location.search).get("reciter") || settings.defaultReciter
+  );
   const [isTafseerOpen, setIsTafseerOpen] = useState(false);
   const [selectedVerseForTafseer, setSelectedVerseForTafseer] = useState<number | null>(null);
   const [tafsirEdition, setTafsirEdition] = useState<string>(() => {
@@ -45,29 +80,47 @@ export default function QuranReader() {
   });
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [isPlayerVisible, setIsPlayerVisible] = useState(false);
-  const [playerMinimized, setPlayerMinimized] = useState(false);
+  const [playerMinimized, setPlayerMinimized] = useState(true);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
   const [shouldAutoPlay, setShouldAutoPlay] = useState(false);
-  const [playMode, setPlayMode] = useState<'single' | 'continuous'>('continuous');
+  const [playMode, setPlayMode] = useState<"single" | "continuous">("continuous");
   const [pendingNavigation, setPendingNavigation] = useState<{ surah: number; ayah: number } | null>(null);
   const [bookmarkedVerses, setBookmarkedVerses] = useState<{ surah: number; ayah: number }[]>([]);
   const [memorizeMode, setMemorizeMode] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [jumpAyah, setJumpAyah] = useState("");
   const [noteTarget, setNoteTarget] = useState<number | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteTags, setNoteTags] = useState("");
   const loggedRef = useRef<string>("");
 
-  const ALQURAN_CLOUD_API = 'https://api.alquran.cloud/v1';
+  const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
 
+  // Merged reciter catalogue (17 ayah-synced + 200+ whole-surah reciters).
+  const { catalog, isLoading: isCatalogLoading } = useReciterCatalog();
+  const activeReciter = findReciter(catalog, selectedReciter);
+  const isSurahReciter = isSurahReciterId(selectedReciter) || activeReciter?.source === "surah";
+
+  // Exact boundaries of the selected Juz (start/end surah:ayah).
+  const juzInfo = mode === "juz" ? allJuz[selectedJuz - 1] : undefined;
+  const juzSurahList = useMemo(
+    () =>
+      juzInfo
+        ? Array.from(
+            { length: juzInfo.endSurah - juzInfo.startSurah + 1 },
+            (_, i) => juzInfo.startSurah + i
+          )
+        : [],
+    [juzInfo]
+  );
 
   const { data: surahs, isLoading: isSurahsLoading } = useQuery<Surah[]>({
-    queryKey: ['surahs'],
+    queryKey: ["surahs"],
     queryFn: async () => {
       const res = await fetch(`${ALQURAN_CLOUD_API}/surah`);
       const json = await res.json();
       if (json.code !== 200 || !json.data) {
-        throw new Error('Failed to fetch surahs');
+        throw new Error("Failed to fetch surahs");
       }
       const surahs: Surah[] = json.data.map((surah: any) => ({
         number: surah.number,
@@ -82,14 +135,19 @@ export default function QuranReader() {
   });
 
   const { data: verses, isLoading: isVersesLoading, error: versesError } = useQuery<VerseWithTranslations[]>({
-    queryKey: ['content', mode, selectedSurah, selectedJuz, selectedReciter],
+    // In Juz mode the payload depends on the Juz (not the anchor surah), so the
+    // key uses the Juz number — advancing surahs inside a Juz won't refetch.
+    queryKey: ["content", mode, mode === "surah" ? selectedSurah : `juz-${selectedJuz}`, selectedReciter],
     queryFn: async () => {
-      const editions = `quran-uthmani,${selectedReciter},ur.jalandhry,en.sahih`;
+      // Whole-surah reciters aren't published by alquran.cloud, so use a per-ayah
+      // edition for the text payload — their audio is served by mp3quran instead.
+      const audioEdition = isSurahReciter ? "ar.alafasy" : selectedReciter;
+      const editions = `quran-uthmani,${audioEdition},ur.jalandhry,en.sahih`;
       const fetchSurah = async (surahNum: number): Promise<VerseWithTranslations[]> => {
         const res = await fetch(`${ALQURAN_CLOUD_API}/surah/${surahNum}/editions/${editions}`);
         const json = await res.json();
         if (json.code !== 200 || !json.data) {
-          throw new Error('Failed to fetch surah data');
+          throw new Error("Failed to fetch surah data");
         }
         const [arabicData, audioData, urduData, englishData] = json.data;
         return arabicData.ayahs.map((ayah: any, index: number) => ({
@@ -110,26 +168,26 @@ export default function QuranReader() {
           },
           urduTranslation: urduData?.ayahs?.[index]
             ? {
-                text: urduData.ayahs[index].text || '',
-                language: 'Urdu',
-                translator: 'Fateh Muhammad Jalandhry',
+                text: urduData.ayahs[index].text || "",
+                language: "Urdu",
+                translator: "Fateh Muhammad Jalandhry",
               }
             : undefined,
           englishTranslation: englishData?.ayahs?.[index]
             ? {
-                text: englishData.ayahs[index].text || '',
-                language: 'English',
-                translator: 'Sahih International',
+                text: englishData.ayahs[index].text || "",
+                language: "English",
+                translator: "Sahih International",
               }
             : undefined,
         }));
       };
 
-      if (mode === 'surah') {
+      if (mode === "surah") {
         return await fetchSurah(selectedSurah);
       } else {
         try {
-          const res = await fetch(`/api/juz/${selectedJuz}/${selectedReciter}`, { headers: { Accept: 'application/json' } });
+          const res = await fetch(`/api/juz/${selectedJuz}/${audioEdition}`, { headers: { Accept: "application/json" } });
           if (res.ok) {
             const json = await res.json().catch(() => null);
             if (Array.isArray(json)) {
@@ -143,10 +201,7 @@ export default function QuranReader() {
                     if (!raw) return undefined;
                     const normalized = raw.replace(/^http:\/\//, "https://");
                     if (import.meta.env.DEV) {
-                      return normalized.replace(
-                        "https://cdn.islamic.network/quran/audio",
-                        "/quran-audio"
-                      );
+                      return normalized.replace("https://cdn.islamic.network/quran/audio", "/quran-audio");
                     }
                     return normalized;
                   })(),
@@ -174,38 +229,39 @@ export default function QuranReader() {
         return filtered;
       }
     },
-    enabled: mode === 'surah' ? selectedSurah > 0 : selectedJuz > 0,
+    enabled: mode === "surah" ? selectedSurah > 0 : selectedJuz > 0,
   });
 
   useEffect(() => {
-    if (mode === 'juz' && verses && verses.length > 0) {
-      const s = verses[0]?.ayah?.surah?.number;
-      if (s && s !== selectedSurah) {
-        setSelectedSurah(s);
-      }
+    if (mode !== "juz") return;
+    const juz = allJuz[selectedJuz - 1];
+    if (!juz) return;
+    // Snap the anchor surah into the Juz only when it currently sits outside it.
+    // This keeps the header/tafseer anchor valid on first load without resetting
+    // it while stepping between the Juz's surahs or when changing reciter.
+    if (selectedSurah < juz.startSurah || selectedSurah > juz.endSurah) {
+      setSelectedSurah(juz.startSurah);
     }
-  }, [mode, verses]);
-
-  
+  }, [mode, selectedJuz, selectedSurah]);
 
   const { data: tafseer, isLoading: isTafseerLoading, error: tafseerError } = useQuery<Tafseer>({
-    queryKey: ['tafseer', selectedSurah, selectedVerseForTafseer, tafsirEdition],
+    queryKey: ["tafseer", selectedSurah, selectedVerseForTafseer, tafsirEdition],
     queryFn: async () => {
       const surahNum = selectedSurah;
       const ayahNum = selectedVerseForTafseer as number;
-      const TAFSIR_CDN = 'https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir';
+      const TAFSIR_CDN = "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir";
       const TAFSIR_NAMES: Record<string, string> = {
-        'en-tafisr-ibn-kathir': 'Tafsir Ibn Kathir',
-        'en-tafsir-maarif-ul-quran': 'Maariful Quran',
-        'en-al-jalalayn': 'Tafsir Al-Jalalayn',
-        'en-tafsir-ibn-abbas': 'Tafsir Ibn Abbas',
+        "en-tafisr-ibn-kathir": "Tafsir Ibn Kathir",
+        "en-tafsir-maarif-ul-quran": "Maariful Quran",
+        "en-al-jalalayn": "Tafsir Al-Jalalayn",
+        "en-tafsir-ibn-abbas": "Tafsir Ibn Abbas",
       };
       const editionsToTry = [
         tafsirEdition,
-        'en-tafisr-ibn-kathir',
-        'en-tafsir-maarif-ul-quran',
-        'en-al-jalalayn',
-        'en-tafsir-ibn-abbas',
+        "en-tafisr-ibn-kathir",
+        "en-tafsir-maarif-ul-quran",
+        "en-al-jalalayn",
+        "en-tafsir-ibn-abbas",
       ];
       for (const edition of editionsToTry.filter((v, i, a) => a.indexOf(v) === i)) {
         try {
@@ -218,7 +274,7 @@ export default function QuranReader() {
                 ayahNumber: ayahNum,
                 text: ayahTafsir.text,
                 tafseerName: TAFSIR_NAMES[edition] || edition,
-                language: 'English',
+                language: "English",
               } as Tafseer;
             }
           }
@@ -226,7 +282,7 @@ export default function QuranReader() {
           continue;
         }
       }
-      throw new Error('Tafseer not available for this verse');
+      throw new Error("Tafseer not available for this verse");
     },
     enabled: selectedVerseForTafseer !== null && isTafseerOpen,
   });
@@ -236,9 +292,50 @@ export default function QuranReader() {
     localStorage.setItem("tafsirEdition", edition);
   };
 
-  const currentSurah = surahs?.find(s => s.number === selectedSurah);
+  const currentSurah = surahs?.find((s) => s.number === selectedSurah);
   const currentVerseData = verses?.[currentVerse - 1];
-  const audioUrl = currentVerseData?.ayah?.audio || null;
+  const surahAudioUrl = buildSurahAudioUrl(activeReciter, selectedSurah);
+  const audioUrl = isSurahReciter ? surahAudioUrl : currentVerseData?.ayah?.audio || null;
+  const totalVerses = verses?.length || 0;
+  const progressPercent = totalVerses > 0 ? Math.min(100, Math.round((currentVerse / totalVerses) * 100)) : 0;
+  const quranCompletion = Math.min(100, Math.round((totalAyahs / TOTAL_QURAN_AYAHS) * 100));
+
+  const scrollToVerse = (number: number) => {
+    setTimeout(() => {
+      document
+        .querySelector(`[data-verse-number="${number}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+  };
+
+  // In Juz mode an ayah number repeats across the Juz's surahs, so scroll by
+  // render position (the verses list order matches the DOM order).
+  const scrollToPosition = (position: number) => {
+    setTimeout(() => {
+      document
+        .querySelectorAll("[data-verse-number]")
+        [position - 1]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+  };
+
+  // Scroll to the first verse of a surah within the current Juz.
+  const scrollToSurahStart = (surahNumber: number) => {
+    const idx = verses?.findIndex((v) => v.ayah.surah?.number === surahNumber) ?? -1;
+    if (idx >= 0) scrollToPosition(idx + 1);
+  };
+
+  const syncUrl = (params: { surah?: number | null; ayah?: number | null; juz?: number | null; reciter?: string | null }) => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      Object.entries(params).forEach(([k, v]) => {
+        if (v === undefined) return;
+        if (v === null) sp.delete(k);
+        else sp.set(k, String(v));
+      });
+      const qs = sp.toString();
+      window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    } catch {}
+  };
 
   const handleSurahChange = (surahNumber: number) => {
     setSelectedSurah(surahNumber);
@@ -247,11 +344,14 @@ export default function QuranReader() {
     setIsAudioPlaying(false);
     setShouldAutoPlay(false);
     setIsPlayerVisible(false);
-    setPlayMode('continuous');
+    setPlayMode("continuous");
+    // Once a surah is chosen, tuck the controls away so the ayat are visible.
+    setControlsCollapsed(true);
+    syncUrl({ surah: surahNumber, ayah: 1, juz: null });
   };
 
   const handleJuzChange = (juzNumber: number) => {
-    const juz = allJuz.find(j => j.number === juzNumber);
+    const juz = allJuz.find((j) => j.number === juzNumber);
     if (juz) {
       setSelectedJuz(juzNumber);
       setSelectedSurah(juz.startSurah);
@@ -260,58 +360,85 @@ export default function QuranReader() {
       setIsAudioPlaying(true);
       setShouldAutoPlay(true);
       setIsPlayerVisible(true);
-      setPlayMode('continuous');
+      setPlayMode("continuous");
+      // Once a Juz is chosen, tuck the controls away so the ayat are visible.
+      setControlsCollapsed(true);
+      syncUrl({ juz: juzNumber, surah: juz.startSurah, ayah: 1 });
     }
   };
 
+  const handleReciterChange = (value: string) => {
+    setSelectedReciter(value);
+    syncUrl({ reciter: value });
+    setIsAudioPlaying(false);
+    setShouldAutoPlay(false);
+    // Keep the player as the slim bar; the user can expand it from the chevron.
+    setPlayerMinimized(true);
+  };
+
   const toggleBookmark = (surah: number, ayah: number) => {
-    const isBookmarked = bookmarkedVerses.some(v => v.surah === surah && v.ayah === ayah);
+    const isBookmarked = bookmarkedVerses.some((v) => v.surah === surah && v.ayah === ayah);
     const next = isBookmarked
-      ? bookmarkedVerses.filter(v => !(v.surah === surah && v.ayah === ayah))
+      ? bookmarkedVerses.filter((v) => !(v.surah === surah && v.ayah === ayah))
       : [...bookmarkedVerses, { surah, ayah }];
     setBookmarkedVerses(next);
     try {
-      localStorage.setItem('bookmarkedVerses', JSON.stringify(next));
+      localStorage.setItem("bookmarkedVerses", JSON.stringify(next));
     } catch {}
   };
 
   useEffect(() => {
-    const saved = localStorage.getItem('bookmarkedVerses');
+    const saved = localStorage.getItem("bookmarkedVerses");
     if (saved) {
-      setBookmarkedVerses(JSON.parse(saved));
+      try {
+        setBookmarkedVerses(JSON.parse(saved));
+      } catch {}
     }
   }, []);
 
-  // Track reading activity and remember the last read position
+  // Track reading activity and remember the last read position.
+  // In Juz mode `currentVerse` is the Juz-relative index, so resolve the real
+  // surah:ayah of the current verse before recording it.
   useEffect(() => {
-    const key = `${selectedSurah}:${currentVerse}`;
+    const verse = verses?.[currentVerse - 1];
+    const surahNo = mode === "juz" ? verse?.ayah.surah?.number ?? selectedSurah : selectedSurah;
+    const ayahNo = mode === "juz" ? verse?.ayah.numberInSurah ?? currentVerse : currentVerse;
+    const key = `${surahNo}:${ayahNo}`;
     if (loggedRef.current === key) return;
     loggedRef.current = key;
     logAyahs(1);
-    setLastRead(selectedSurah, currentVerse);
-  }, [selectedSurah, currentVerse, logAyahs, setLastRead]);
+    setLastRead(surahNo, ayahNo);
+  }, [selectedSurah, currentVerse, mode, verses, logAyahs, setLastRead]);
+
+  // Keep the URL in sync with the current position
+  useEffect(() => {
+    if (mode === "surah") syncUrl({ surah: selectedSurah, ayah: currentVerse, juz: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSurah, currentVerse, mode]);
 
   // Auto-scroll to the verse currently playing
   useEffect(() => {
-    if (mode !== 'surah') return;
+    if (mode !== "surah") return;
     if (!settings.autoScrollToPlaying || !isAudioPlaying) return;
-    const el = document.querySelector(`[data-verse-number="${currentVerse}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.querySelector(`[data-verse-number="${currentVerse}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [currentVerse, mode, isAudioPlaying, settings.autoScrollToPlaying]);
 
   // Auto-minimize the player whenever audio is playing so the expanded panel
-  // never covers the ayat being listened to. The user can still expand it
-  // manually; it stays expanded until playback state changes again.
+  // never covers the ayat being listened to.
   useEffect(() => {
     if (isAudioPlaying) setPlayerMinimized(true);
   }, [isAudioPlaying]);
 
-  // Collapse the surah/reciter control panel while listening so it doesn't take
-  // up screen space; restore it when playback stops. Manual toggling persists
-  // during playback since this only runs when the playing state changes.
+  // Collapse the control panel while listening so it doesn't take up screen space.
   useEffect(() => {
     setControlsCollapsed(isAudioPlaying);
   }, [isAudioPlaying]);
+
+  // Remember the reciter as recently played when playback starts
+  useEffect(() => {
+    if (isAudioPlaying && selectedSurah) addRecentlyPlayed(selectedSurah, selectedReciter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAudioPlaying, selectedSurah, selectedReciter]);
 
   const openNoteEditor = (ayah: number) => {
     const existing = noteFor(selectedSurah, ayah);
@@ -323,7 +450,7 @@ export default function QuranReader() {
   const saveNote = () => {
     if (noteTarget === null) return;
     const existing = noteFor(selectedSurah, noteTarget);
-    const tags = noteTags.split(",").map(t => t.trim()).filter(Boolean);
+    const tags = noteTags.split(",").map((t) => t.trim()).filter(Boolean);
     if (existing) {
       if (noteText.trim()) updateNote(existing.id, { text: noteText, tags });
       else deleteNote(existing.id);
@@ -334,19 +461,15 @@ export default function QuranReader() {
   };
 
   const handlePreviousVerse = () => {
-    if (mode === 'juz') {
-      if (currentVerse > 1) {
-        setCurrentVerse(currentVerse - 1);
-      } else {
-        setIsAudioPlaying(false);
-      }
+    if (mode === "juz") {
+      if (currentVerse > 1) setCurrentVerse(currentVerse - 1);
+      else setIsAudioPlaying(false);
       return;
     }
-
     if (currentVerse > 1) {
       setCurrentVerse(currentVerse - 1);
     } else if (selectedSurah > 1) {
-      const previousSurah = surahs?.find(s => s.number === selectedSurah - 1);
+      const previousSurah = surahs?.find((s) => s.number === selectedSurah - 1);
       if (previousSurah) {
         setSelectedSurah(selectedSurah - 1);
         setCurrentVerse(previousSurah.numberOfAyahs);
@@ -355,21 +478,18 @@ export default function QuranReader() {
   };
 
   const handleNextVerse = () => {
-    setPlayMode('continuous');
-    if (mode === 'juz') {
+    setPlayMode("continuous");
+    if (mode === "juz") {
       if (verses && currentVerse < verses.length) {
-        const nextVerse = currentVerse + 1;
-        setCurrentVerse(nextVerse);
+        setCurrentVerse(currentVerse + 1);
         setShouldAutoPlay(true);
       } else {
         setIsAudioPlaying(false);
       }
       return;
     }
-
     if (verses && currentVerse < verses.length) {
-      const nextVerse = currentVerse + 1;
-      setCurrentVerse(nextVerse);
+      setCurrentVerse(currentVerse + 1);
       setShouldAutoPlay(true);
     } else if (selectedSurah < 114) {
       setSelectedSurah(selectedSurah + 1);
@@ -380,73 +500,119 @@ export default function QuranReader() {
     }
   };
 
-  const handleVerseClick = (verseNumberInSurah: number) => {
-    // Select verse for tafseer but don't auto-open to avoid obstructing view
-    setSelectedVerseForTafseer(verseNumberInSurah);
-    
-    // Play the verse
-    if (verseNumberInSurah !== currentVerse) {
-      setIsAudioPlaying(false);
-    }
-    setCurrentVerse(verseNumberInSurah);
+  const handleRepeatSurah = () => {
+    setCurrentVerse(1);
+    setPlayMode("continuous");
     setShouldAutoPlay(true);
-    // Show player UI when selecting a verse so it doesn't close unexpectedly
-    setIsPlayerVisible(true);
-    // Auto-minimize the player so it stays out of the way of the ayat being read
-    setPlayerMinimized(true);
-    // Ensure we signal playing so the component stays mounted
     setIsAudioPlaying(true);
-    setPlayMode('single');
-    
-    // Scroll the verse into view (center) to ensure it's not obstructed by the player
-    setTimeout(() => {
-      const verseElement = document.querySelector(`[data-verse-number="${verseNumberInSurah}"]`);
-      if (verseElement) {
-        verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 100);
+    scrollToVerse(1);
   };
 
-  const handlePlayVerseClick = (verseNumberInSurah: number) => {
-    if (verseNumberInSurah !== currentVerse) {
-      setIsAudioPlaying(false);
-    }
-    setCurrentVerse(verseNumberInSurah);
+  // Resolve the real surah:ayah for a verse position. In Juz mode the position
+  // is a Juz-relative index, so also keep the anchor surah in step for tafseer.
+  const resolveVerseContext = (position: number): number => {
+    const verse = verses?.[position - 1];
+    const surahNo = verse?.ayah.surah?.number;
+    if (surahNo && surahNo !== selectedSurah) setSelectedSurah(surahNo);
+    return verse?.ayah.numberInSurah ?? position;
+  };
+
+  const handleVerseClick = (position: number) => {
+    const ayahNo = resolveVerseContext(position);
+    setSelectedVerseForTafseer(ayahNo);
+    if (position !== currentVerse) setIsAudioPlaying(false);
+    setCurrentVerse(position);
     setShouldAutoPlay(true);
     setIsPlayerVisible(true);
-    setPlayerMinimized(false);
-    setPlayMode('continuous');
+    setPlayerMinimized(true);
+    setIsAudioPlaying(true);
+    setPlayMode("single");
+    scrollToPosition(position);
+  };
 
-    // Scroll the verse into view
-    setTimeout(() => {
-      const verseElement = document.querySelector(`[data-verse-number="${verseNumberInSurah}"]`);
-      if (verseElement) {
-        verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 100);
+  const handlePlayVerseClick = (position: number) => {
+    resolveVerseContext(position);
+    if (position !== currentVerse) setIsAudioPlaying(false);
+    setCurrentVerse(position);
+    setShouldAutoPlay(true);
+    setIsPlayerVisible(true);
+    // Show the slim player bar so more ayat stay visible while listening.
+    setPlayerMinimized(true);
+    setPlayMode("continuous");
+    scrollToPosition(position);
   };
 
   const handleJumpToAyah = (ayah: number) => {
-    const max = mode === 'surah' ? (currentSurah?.numberOfAyahs || verses?.length || ayah) : (verses?.length || ayah);
+    const max = mode === "surah" ? currentSurah?.numberOfAyahs || verses?.length || ayah : verses?.length || ayah;
     const target = Math.min(Math.max(1, ayah), max);
     setCurrentVerse(target);
-    if (mode === 'surah') setSelectedVerseForTafseer(target);
+    if (mode === "surah") setSelectedVerseForTafseer(target);
     setJumpAyah("");
     setTimeout(() => {
-      const num = mode === 'surah' ? target : verses?.[target - 1]?.ayah.numberInSurah;
-      const el = num ? document.querySelector(`[data-verse-number="${num}"]`) : null;
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const num = mode === "surah" ? target : verses?.[target - 1]?.ayah.numberInSurah;
+      if (num) scrollToVerse(num);
     }, 100);
   };
 
   const handleAudioEnded = () => {
-    if (playMode === 'single') {
+    if (playMode === "single") {
       setIsAudioPlaying(false);
-      // Keep player visible so user can replay if desired
-      // setIsPlayerVisible(false); 
     } else {
       handleNextVerse();
     }
+  };
+
+  // Whole-surah reciters have a single track per surah, so next/previous move between surahs.
+  // Inside a Juz they walk the Juz's surahs only, stopping at its exact end.
+  const goToNextSurah = () => {
+    if (mode === "juz" && juzSurahList.length > 0) {
+      const idx = juzSurahList.indexOf(selectedSurah);
+      if (idx >= 0 && idx < juzSurahList.length - 1) {
+        const next = juzSurahList[idx + 1];
+        setSelectedSurah(next);
+        setCurrentVerse(1);
+        setPlayMode("continuous");
+        setShouldAutoPlay(true);
+        setIsAudioPlaying(true);
+        scrollToSurahStart(next);
+      } else {
+        setIsAudioPlaying(false);
+      }
+      return;
+    }
+    if (selectedSurah >= 114) {
+      setIsAudioPlaying(false);
+      return;
+    }
+    setSelectedSurah(selectedSurah + 1);
+    setCurrentVerse(1);
+    setPlayMode("continuous");
+    setShouldAutoPlay(true);
+    setIsAudioPlaying(true);
+    scrollToVerse(1);
+  };
+
+  const goToPreviousSurah = () => {
+    if (mode === "juz" && juzSurahList.length > 0) {
+      const idx = juzSurahList.indexOf(selectedSurah);
+      if (idx > 0) {
+        const prev = juzSurahList[idx - 1];
+        setSelectedSurah(prev);
+        setCurrentVerse(1);
+        setPlayMode("continuous");
+        setShouldAutoPlay(true);
+        setIsAudioPlaying(true);
+        scrollToSurahStart(prev);
+      }
+      return;
+    }
+    if (selectedSurah <= 1) return;
+    setSelectedSurah(selectedSurah - 1);
+    setCurrentVerse(1);
+    setPlayMode("continuous");
+    setShouldAutoPlay(true);
+    setIsAudioPlaying(true);
+    scrollToVerse(1);
   };
 
   useEffect(() => {
@@ -460,161 +626,91 @@ export default function QuranReader() {
   useEffect(() => {
     if (pendingNavigation && !isVersesLoading && verses && verses.length > 0) {
       const { surah, ayah } = pendingNavigation;
-      
-      // Verify we're on the correct Surah
       if (selectedSurah === surah) {
-        // Set the verse
         setCurrentVerse(Math.min(ayah, verses.length));
         setIsAudioPlaying(true);
         setShouldAutoPlay(true);
-        
-        // Scroll to the verse
-        setTimeout(() => {
-          const verseElement = document.querySelector(`[data-verse-number="${ayah}"]`);
-          if (verseElement) {
-            verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        }, 100);
-        
-        // Clear pending navigation
+        scrollToVerse(ayah);
         setPendingNavigation(null);
       }
     }
   }, [pendingNavigation, isVersesLoading, verses, selectedSurah]);
 
+  const startSurahPlayback = () => {
+    setCurrentVerse(1);
+    setShouldAutoPlay(true);
+    setIsPlayerVisible(true);
+    // Keep the player slim so the ayat remain the focus.
+    setPlayerMinimized(true);
+    setPlayMode("continuous");
+    setIsAudioPlaying(true);
+  };
+
   if (isSurahsLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-12 h-12 animate-spin text-primary" />
-          <p className="text-muted-foreground">Loading Quran...</p>
+          <Loader2 className="h-10 w-10 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Loading the Noble Quran…</p>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className={cn("min-h-full pb-4", readerBgClass(settings.readerBg))}>
-      <TopNav title="Al-Quran Al-Kareem" subtitle="The Noble Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="quran" />
-      
-      {surahs && (
-        <div className="sticky top-16 z-30 bg-background/95 backdrop-blur border-b border-border">
-          {controlsCollapsed ? (
-            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3 px-3 py-2 sm:px-6">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-primary" />
-                <span className="truncate text-sm font-medium">
-                  {currentSurah ? `${currentSurah.number}. ${currentSurah.englishName}` : "Now playing"}
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="shrink-0 gap-1"
-                onClick={() => setControlsCollapsed(false)}
-                data-testid="btn-expand-controls"
-              >
-                <ChevronDown className="h-4 w-4" /> Show
-              </Button>
+  const bismillah = !(selectedSurah === 1 || selectedSurah === 9);
+
+  const readerToolbar = surahs && (
+    <div className="sticky top-16 z-30 border-b border-border/70 glass">
+      <div className="page-shell">
+        {controlsCollapsed ? (
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-primary" />
+              <span className="truncate text-sm font-medium">
+                {currentSurah ? `${currentSurah.number}. ${currentSurah.englishName}` : "Now playing"}
+                {totalVerses > 0 && <span className="text-muted-foreground"> · Ayah {currentVerse}/{totalVerses}</span>}
+              </span>
             </div>
-          ) : (
-          <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3">
-            <div className="flex items-center gap-2 mb-3 overflow-x-auto pb-1 scrollbar-hide -mx-3 px-3 sm:mx-0 sm:px-0">
-              <Button 
-                size="sm" 
-                variant={mode === 'surah' ? 'default' : 'outline'}
-                onClick={() => setMode('surah')}
-                data-testid="btn-mode-surah"
-                className="shrink-0"
-              >
-                Surah
-              </Button>
-              <Button 
-                size="sm" 
-                variant={mode === 'juz' ? 'default' : 'outline'}
-                onClick={() => setMode('juz')}
-                data-testid="btn-mode-juz"
-                className="shrink-0"
-              >
-                Juz
-              </Button>
-
-              <div className="w-px h-6 bg-border mx-1 shrink-0" />
-              
-              <Link href="/surahs">
-                <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground hover:text-primary">All Surahs</Button>
-              </Link>
-              <Link href="/memorize">
-                <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground hover:text-primary">Memorize</Button>
-              </Link>
-              <Link href="/kids">
-                <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground hover:text-primary">Kids</Button>
-              </Link>
-              <Link href="/stories">
-                <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground hover:text-primary">Stories</Button>
-              </Link>
-              <Link href="/books">
-                <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground hover:text-primary">Books</Button>
-              </Link>
-              
-              <div className="w-px h-6 bg-border mx-1 shrink-0" />
-
-              <Button
-                variant={isTafseerOpen ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setIsTafseerOpen(!isTafseerOpen)}
-                className="shrink-0 gap-2"
-                data-testid="btn-toggle-tafseer"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span className="hidden sm:inline">Tafseer</span>
-              </Button>
-
-              <Button
-                variant={memorizeMode ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setMemorizeMode(!memorizeMode)}
-                className="shrink-0 gap-2"
-                data-testid="btn-toggle-memorize"
-              >
-                {memorizeMode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                <span className="hidden sm:inline">Hide</span>
-              </Button>
-
-              <Link href="/settings">
-                <Button variant="ghost" size="sm" className="shrink-0 gap-2 text-muted-foreground hover:text-primary">
-                  <Settings2 className="w-4 h-4" />
-                  <span className="hidden sm:inline">Settings</span>
-                </Button>
-              </Link>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setControlsCollapsed(true)}
-                className="shrink-0 gap-2 text-muted-foreground hover:text-primary"
-                data-testid="btn-minimize-controls"
-                title="Minimize controls"
-              >
-                <ChevronUp className="w-4 h-4" />
-                <span className="hidden sm:inline">Minimize</span>
-              </Button>
-
-              {(isAudioPlaying && !isPlayerVisible) && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsPlayerVisible(true)}
-                  className="shrink-0 gap-2 animate-in fade-in slide-in-from-top-1"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 shrink-0 gap-1 rounded-full"
+              onClick={() => setControlsCollapsed(false)}
+              data-testid="btn-expand-controls"
+            >
+              <ChevronDown className="h-4 w-4" /> Show
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-2.5 py-3">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted p-0.5">
+                <button
+                  onClick={() => setMode("surah")}
+                  data-testid="btn-mode-surah"
+                  aria-pressed={mode === "surah"}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-sm font-semibold transition-colors sm:px-3.5",
+                    mode === "surah" ? "bg-emerald-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <Play className="w-4 h-4 animate-pulse fill-current" />
-                  <span className="hidden sm:inline">Now Playing</span>
-                </Button>
-              )}
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <div className="flex-1">
-                {mode === 'surah' ? (
+                  Surah
+                </button>
+                <button
+                  onClick={() => setMode("juz")}
+                  data-testid="btn-mode-juz"
+                  aria-pressed={mode === "juz"}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-sm font-semibold transition-colors sm:px-3.5",
+                    mode === "juz" ? "bg-emerald-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  Juz
+                </button>
+              </div>
+
+              <div className="min-w-0 flex-1">
+                {mode === "surah" ? (
                   <SurahSelector
                     surahs={surahs}
                     selectedSurah={selectedSurah}
@@ -623,13 +719,14 @@ export default function QuranReader() {
                   />
                 ) : (
                   <Select value={selectedJuz.toString()} onValueChange={(val) => handleJuzChange(parseInt(val))}>
-                    <SelectTrigger className="border-primary/50" data-testid="select-juz">
+                    <SelectTrigger className="h-11 min-w-0 [&>span]:min-w-0" data-testid="select-juz">
                       <SelectValue placeholder="Choose a Juz" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="max-h-[360px]">
                       {allJuz.map((juz) => (
                         <SelectItem key={juz.number} value={juz.number.toString()}>
-                          <span className="font-semibold">Juz {juz.number}: {juz.name}</span>
+                          <span className="font-semibold">Juz {juz.number}</span>
+                          <span className="ml-2 text-muted-foreground">{juz.name}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -637,20 +734,118 @@ export default function QuranReader() {
                 )}
               </div>
 
-              <div className="w-full sm:w-[240px]">
-                <Select value={selectedReciter} onValueChange={setSelectedReciter}>
-                  <SelectTrigger className="w-full h-11 border-primary/50" data-testid="select-reciter">
-                    <div className="flex items-center gap-2 truncate">
-                      <Mic className="w-4 h-4 text-muted-foreground shrink-0" />
+              <Sheet>
+                <SheetTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-full" aria-label="Reading settings" data-testid="btn-reader-settings">
+                    <Type className="h-4 w-4" />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-full max-w-sm overflow-y-auto">
+                  <SheetHeader>
+                    <SheetTitle className="font-display">Reading settings</SheetTitle>
+                  </SheetHeader>
+                  <div className="mt-5 space-y-6">
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Arabic font size</p>
+                      <div className="flex items-center gap-3">
+                        <Button variant="outline" size="icon" className="h-10 w-10 rounded-full" onClick={() => updateSettings({ arabicFontScale: Math.max(0.8, +(settings.arabicFontScale - 0.1).toFixed(2)) })} aria-label="Decrease Arabic font size">
+                          <Minus className="h-4 w-4" />
+                        </Button>
+                        <Slider value={[settings.arabicFontScale * 100]} min={80} max={200} step={5} onValueChange={(v) => updateSettings({ arabicFontScale: v[0] / 100 })} className="flex-1" aria-label="Arabic font size" />
+                        <Button variant="outline" size="icon" className="h-10 w-10 rounded-full" onClick={() => updateSettings({ arabicFontScale: Math.min(2, +(settings.arabicFontScale + 0.1).toFixed(2)) })} aria-label="Increase Arabic font size">
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <p className="mt-2 text-center text-xs text-muted-foreground">{(settings.arabicFontScale * 100).toFixed(0)}%</p>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Arabic line height</p>
+                      <Slider value={[settings.lineHeight * 10]} min={18} max={35} step={1} onValueChange={(v) => updateSettings({ lineHeight: v[0] / 10 })} aria-label="Arabic line height" />
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Translation font size</p>
+                      <Slider value={[settings.translationFontScale * 100]} min={80} max={160} step={5} onValueChange={(v) => updateSettings({ translationFontScale: v[0] / 100 })} aria-label="Translation font size" />
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Translations</p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => updateSettings({ showEnglish: !settings.showEnglish })}
+                          className={cn("flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors", settings.showEnglish ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+                        >
+                          English
+                        </button>
+                        <button
+                          onClick={() => updateSettings({ showUrdu: !settings.showUrdu })}
+                          className={cn("flex-1 rounded-xl border px-3 py-2 text-sm font-medium transition-colors", settings.showUrdu ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+                        >
+                          Urdu
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">Reading background</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(["default", "sepia", "night"] as const).map((bg) => (
+                          <button
+                            key={bg}
+                            onClick={() => updateSettings({ readerBg: bg })}
+                            className={cn("rounded-xl border px-2 py-2 text-xs font-semibold capitalize transition-colors", settings.readerBg === bg ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+                          >
+                            {bg}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => updateSettings({ autoScrollToPlaying: !settings.autoScrollToPlaying })}
+                      className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-3 text-sm font-medium"
+                    >
+                      <span>Auto-scroll to playing ayah</span>
+                      <span className={cn("relative h-6 w-11 rounded-full transition-colors", settings.autoScrollToPlaying ? "bg-primary" : "bg-muted")}>
+                        <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", settings.autoScrollToPlaying ? "left-[22px]" : "left-0.5")} />
+                      </span>
+                    </button>
+
+                    <div className="flex gap-2">
+                      <Button variant="outline" className="flex-1 gap-2" onClick={toggleTheme}>
+                        {theme === "dark" ? <EyeOff className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                        {theme === "dark" ? "Light mode" : "Dark mode"}
+                      </Button>
+                      <Link href="/settings" className="flex-1">
+                        <Button variant="outline" className="w-full gap-2">
+                          <Settings2 className="h-4 w-4" /> All settings
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-[150px] flex-1">
+                <Select value={selectedReciter} onValueChange={handleReciterChange}>
+                  <SelectTrigger className="h-11 min-w-0" data-testid="select-reciter">
+                    <div className="flex min-w-0 items-center gap-2 overflow-hidden [&>span]:min-w-0 [&>span]:flex-1 [&>span]:truncate">
+                      <Mic className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <SelectValue placeholder="Select Reciter" />
                     </div>
                   </SelectTrigger>
-                  <SelectContent>
-                    {availableReciters.map((reciter) => (
+                  <SelectContent className="max-h-[320px]">
+                    {catalog.map((reciter) => (
                       <SelectItem key={reciter.identifier} value={reciter.identifier}>
                         <div className="flex flex-col text-left">
                           <span className="font-medium">{reciter.name}</span>
-                          <span className="text-xs text-muted-foreground">{reciter.style}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {reciter.style}
+                            {reciter.source === "surah" ? " · Full surah" : ""}
+                          </span>
                         </div>
                       </SelectItem>
                     ))}
@@ -658,16 +853,16 @@ export default function QuranReader() {
                 </Select>
               </div>
 
-              {mode === 'surah' && (
-                <div className="flex items-center gap-1 w-full sm:w-[150px]">
+              {mode === "surah" && (
+                <div className="flex w-[132px] shrink-0 items-center gap-1">
                   <Input
                     type="number"
                     min={1}
-                    placeholder="Ayah #"
+                    placeholder="Ayah"
                     value={jumpAyah}
                     onChange={(e) => setJumpAyah(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === "Enter") {
                         const n = parseInt(jumpAyah, 10);
                         if (Number.isFinite(n)) handleJumpToAyah(n);
                       }
@@ -685,204 +880,300 @@ export default function QuranReader() {
                       if (Number.isFinite(n)) handleJumpToAyah(n);
                     }}
                   >
-                    <CornerDownRight className="w-4 h-4" />
+                    <CornerDownRight className="h-4 w-4" />
                   </Button>
                 </div>
               )}
-              
-              <VoiceRecognitionButton
-                verses={verses}
-                surahs={surahs}
-                currentSurah={selectedSurah}
-                onOpenTafseer={(surah, ayah) => {
-                  setSelectedVerseForTafseer(ayah);
-                  setIsTafseerOpen(true);
-                }}
-                onNavigate={(surah: number, ayah: number) => {
-                  console.log(`🎯 Voice Navigation: Surah ${surah}, Verse ${ayah}`);
-                  
-                  setSelectedVerseForTafseer(null);
-                  setIsAudioPlaying(true);
-                  setShouldAutoPlay(true);
-                  setIsPlayerVisible(true);
-                  
-                  if (mode === 'juz' && verses && verses.length > 0) {
-                    const idx = verses.findIndex(v => v.ayah.surah?.number === surah && v.ayah.numberInSurah === ayah);
-                    if (idx >= 0) {
-                      setCurrentVerse(idx + 1);
-                      setIsAudioPlaying(true);
-                      setShouldAutoPlay(true);
-                      setTimeout(() => {
-                        const verseElement = document.querySelector(`[data-verse-number="${ayah}"]`);
-                        if (verseElement) {
-                          verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }
-                      }, 100);
-                      return;
-                    }
-                  }
-                  setMode('surah');
-                  if (surah !== selectedSurah) {
-                    setSelectedSurah(surah);
-                    setPendingNavigation({ surah, ayah });
-                  } else {
-                    setCurrentVerse(ayah);
-                    setIsAudioPlaying(true);
-                    setShouldAutoPlay(true);
-                    setTimeout(() => {
-                      const verseElement = document.querySelector(`[data-verse-number="${ayah}"]`);
-                      if (verseElement) {
-                        verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }
-                    }, 100);
-                  }
-                }}
-              />
-            </div>
-          </div>
-          )}
-        </div>
-      )}
 
-      <main className={`max-w-5xl mx-auto px-4 sm:px-8 lg:px-12 pt-8 sm:pt-12 lg:pt-16 pb-16`}>
-          {lastRead && (lastRead.surah !== selectedSurah || lastRead.ayah !== currentVerse) && (
-            <div className="mb-8 flex flex-col sm:flex-row items-center justify-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
-              <p className="text-sm text-muted-foreground">
-                Continue reading from{" "}
-                <span className="font-medium text-foreground">
-                  {surahs?.find(s => s.number === lastRead.surah)?.englishName || `Surah ${lastRead.surah}`} • Ayah {lastRead.ayah}
-                </span>
-              </p>
+              <div className="flex shrink-0 items-center gap-2">
               <Button
-                size="sm"
-                className="gap-2"
-                onClick={() => {
-                  setMode('surah');
-                  if (lastRead.surah !== selectedSurah) {
-                    setSelectedSurah(lastRead.surah);
-                    setPendingNavigation({ surah: lastRead.surah, ayah: lastRead.ayah });
-                  } else {
-                    setCurrentVerse(lastRead.ayah);
-                    setTimeout(() => {
-                      document.querySelector(`[data-verse-number="${lastRead.ayah}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }, 100);
-                  }
-                }}
+                variant={isTafseerOpen ? "default" : "outline"}
+                size="icon"
+                onClick={() => setIsTafseerOpen(!isTafseerOpen)}
+                className="h-11 w-11 shrink-0 rounded-full"
+                data-testid="btn-toggle-tafseer"
+                title="Tafseer"
+                aria-label="Toggle tafseer"
               >
-                <CornerDownRight className="w-4 h-4" /> Continue
+                <BookOpen className="h-4 w-4" />
               </Button>
-            </div>
-          )}
 
-          {currentSurah && (
-            <div className="mb-12 sm:mb-16 text-center space-y-4">
-              {mode === 'juz' && allJuz[selectedJuz - 1] && (
-                <p className="text-sm sm:text-base text-primary font-bold uppercase tracking-widest mb-2">
-                  Juz {selectedJuz}: {allJuz[selectedJuz - 1].name}
-                </p>
-              )}
-              <h2 className="font-arabic text-5xl sm:text-7xl mb-4 leading-normal" data-testid="text-surah-name-arabic">
-                {currentSurah.name}
-              </h2>
-              <div className="space-y-2">
-                <p className="text-2xl sm:text-3xl font-bold" data-testid="text-surah-name-english">
-                  {currentSurah.englishName}
-                </p>
-                <p className="text-sm sm:text-base text-muted-foreground font-medium">
-                  {currentSurah.englishNameTranslation} • {currentSurah.numberOfAyahs} Verses • {currentSurah.revelationType}
-                </p>
-                <div className="pt-4 flex justify-center">
-                  <Button
-                    onClick={() => {
-                      setCurrentVerse(1);
-                      setShouldAutoPlay(true);
-                      setIsPlayerVisible(true);
-                      setPlayerMinimized(false);
-                      setPlayMode('continuous');
-                      setIsAudioPlaying(true);
-                    }}
-                    className="gap-2 rounded-full px-8"
-                    size="lg"
-                  >
-                    <Play className="w-5 h-5 fill-current" />
-                    Play Surah
-                  </Button>
-                </div>
+              <Button
+                variant={memorizeMode ? "default" : "outline"}
+                size="icon"
+                onClick={() => setMemorizeMode(!memorizeMode)}
+                className="h-11 w-11 shrink-0 rounded-full"
+                data-testid="btn-toggle-memorize"
+                title="Memorise mode"
+                aria-label="Toggle memorise mode"
+              >
+                {memorizeMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setFocusMode(true)}
+                className="hidden h-11 w-11 shrink-0 rounded-full sm:inline-flex"
+                title="Focus mode"
+                aria-label="Enter focus mode"
+                data-testid="btn-focus-mode"
+              >
+                <ChevronsUp className="h-4 w-4" />
+              </Button>
+
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setControlsCollapsed(true)}
+                className="inline-flex h-11 w-11 shrink-0 rounded-full text-muted-foreground"
+                data-testid="btn-minimize-controls"
+                title="Minimise controls"
+                aria-label="Minimise controls"
+              >
+                <ChevronUp className="h-4 w-4" />
+              </Button>
+
+              <div className="hidden xl:block">
+                <VoiceRecognitionButton
+                  verses={verses}
+                  surahs={surahs}
+                  currentSurah={selectedSurah}
+                  onOpenTafseer={(surah, ayah) => {
+                    setSelectedVerseForTafseer(ayah);
+                    setIsTafseerOpen(true);
+                  }}
+                  onNavigate={handleVoiceNavigate}
+                />
+              </div>
               </div>
             </div>
-          )}
+          </div>
+        )}
+      </div>
+      {/* Reading progress */}
+      <div className="h-0.5 w-full bg-border/60" aria-hidden>
+        <div className="h-full bg-gold-gradient transition-all duration-300" style={{ width: `${progressPercent}%` }} />
+      </div>
+    </div>
+  );
 
-          {isVersesLoading ? (
-            <div className="space-y-6">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="p-6 rounded-lg border border-border">
-                  <Skeleton className="h-6 w-12 mb-4" />
-                  <Skeleton className="h-20 w-full mb-4" />
-                  <Skeleton className="h-16 w-full mb-3" />
-                  <Skeleton className="h-16 w-full" />
-                </div>
-              ))}
-            </div>
-          ) : verses && verses.length > 0 ? (
-            <div data-testid="container-verses">
-              {verses.map((verse, i) => {
-                const isBookmarked = bookmarkedVerses.some(v => v.surah === selectedSurah && v.ayah === verse.ayah.numberInSurah);
-                return (
-                  <VerseDisplay
-                    key={verse.ayah.number}
-                    verse={verse}
-                    memorizeMode={memorizeMode}
-                    isBookmarked={isBookmarked}
-                    hasNote={Boolean(noteFor(selectedSurah, verse.ayah.numberInSurah))}
-                    isHighlighted={mode === 'juz' ? (i + 1) === currentVerse : verse.ayah.numberInSurah === currentVerse}
-                    onBookmarkClick={() => toggleBookmark(selectedSurah, verse.ayah.numberInSurah)}
-                    onNoteClick={() => openNoteEditor(verse.ayah.numberInSurah)}
-                    onVerseClick={(num) => {
-                      const target = mode === 'juz' ? (i + 1) : num;
-                      handleVerseClick(target);
-                    }}
-                    onPlayClick={(num) => {
-                      const target = mode === 'juz' ? (i + 1) : num;
-                      handlePlayVerseClick(target);
-                    }}
-                  />
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <BookOpen className="w-16 h-16 text-muted-foreground/50 mb-4" />
-              {versesError ? (
-                <>
-                  <p className="text-lg font-medium mb-2 text-destructive">Failed to load verses</p>
-                  <p className="text-sm text-muted-foreground max-w-md">
-                    {versesError instanceof Error ? versesError.message : "Unable to load Quran verses. Please check your internet connection and try again."}
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="mt-4"
-                    onClick={() => window.location.reload()}
-                    data-testid="button-retry"
-                  >
-                    Reload Page
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="text-lg font-medium mb-2">No verses found</p>
-                  <p className="text-sm text-muted-foreground">
-                    Please select a surah to start reading
-                  </p>
-                </>
+  function handleVoiceNavigate(surah: number, ayah: number) {
+    setSelectedVerseForTafseer(null);
+    setIsAudioPlaying(true);
+    setShouldAutoPlay(true);
+    setIsPlayerVisible(true);
+    if (mode === "juz" && verses && verses.length > 0) {
+      const idx = verses.findIndex((v) => v.ayah.surah?.number === surah && v.ayah.numberInSurah === ayah);
+      if (idx >= 0) {
+        setCurrentVerse(idx + 1);
+        setIsAudioPlaying(true);
+        setShouldAutoPlay(true);
+        scrollToVerse(ayah);
+        return;
+      }
+    }
+    setMode("surah");
+    if (surah !== selectedSurah) {
+      setSelectedSurah(surah);
+      setPendingNavigation({ surah, ayah });
+    } else {
+      setCurrentVerse(ayah);
+      setIsAudioPlaying(true);
+      setShouldAutoPlay(true);
+      scrollToVerse(ayah);
+    }
+  }
+
+  return (
+    <div className={cn("min-h-full pb-8", readerBgClass(settings.readerBg))}>
+      <TopNav title="Read Quran" subtitle="The Noble Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="quran" />
+
+      {focusMode ? (
+        <div className="sticky top-16 z-30 border-b border-border/70 glass">
+          <div className="page-shell flex items-center justify-between gap-3 py-2.5">
+            <span className="truncate text-sm font-medium">
+              {currentSurah ? `${currentSurah.number}. ${currentSurah.englishName}` : "Reading"}
+              {totalVerses > 0 && <span className="text-muted-foreground"> · {currentVerse}/{totalVerses}</span>}
+            </span>
+            <Button variant="outline" size="sm" className="h-9 shrink-0 rounded-full" onClick={() => setFocusMode(false)} data-testid="btn-exit-focus">
+              Exit focus
+            </Button>
+          </div>
+        </div>
+      ) : (
+        readerToolbar
+      )}
+
+      <main className="mx-auto w-full max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
+        {/* Surah header */}
+        {currentSurah && (
+          <header className="mb-8 overflow-hidden rounded-3xl border border-gold/25 bg-hero-gradient shadow-lift sm:mb-10">
+            <div className="islamic-pattern px-5 py-8 text-center sm:px-8 sm:py-12">
+              {mode === "juz" && juzInfo && (
+                <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-gold sm:text-sm">
+                  Juz {selectedJuz} · {juzInfo.name} · {juzInfo.startSurah}:{juzInfo.startAyah} →{" "}
+                  {juzInfo.endSurah}:{juzInfo.endAyah}
+                </p>
               )}
+              {bismillah && mode === "surah" && (
+                <p className="arabic-display mb-4 text-lg text-white/85 sm:text-2xl" lang="ar" dir="rtl">
+                  بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
+                </p>
+              )}
+              <h1
+                className="arabic-display text-4xl leading-tight text-white sm:text-6xl"
+                data-testid="text-surah-name-arabic"
+                lang="ar"
+                dir="rtl"
+              >
+                {currentSurah.name}
+              </h1>
+              <p className="mt-3 font-display text-2xl font-bold text-white sm:text-3xl" data-testid="text-surah-name-english">
+                {currentSurah.englishName}
+              </p>
+              <p className="mt-1 text-sm text-white/70 sm:text-base">
+                {currentSurah.englishNameTranslation} · {currentSurah.numberOfAyahs} verses · {currentSurah.revelationType}
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  onClick={startSurahPlayback}
+                  className="gap-2 rounded-full bg-white px-6 text-emerald-900 shadow-lg hover:bg-white/90"
+                  size="lg"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  Play Surah
+                </Button>
+                <Link href={`/juz`}>
+                  <Button variant="outline" size="lg" className="gap-2 rounded-full border-white/40 bg-white/10 text-white hover:bg-white/20 hover:text-white">
+                    <BookOpen className="h-5 w-5" />
+                    All Juz
+                  </Button>
+                </Link>
+              </div>
             </div>
-          )}
-        </main>
+          </header>
+        )}
 
-      
+        {/* Continue reading */}
+        {lastRead && (lastRead.surah !== selectedSurah || lastRead.ayah !== currentVerse) && !focusMode && (
+          <div className="mb-8 flex flex-col items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] p-4 sm:flex-row">
+            <div className="flex items-center gap-3 text-center sm:text-left">
+              <History className="hidden h-5 w-5 shrink-0 text-primary sm:block" />
+              <p className="text-sm text-muted-foreground">
+                Continue from{" "}
+                <span className="font-semibold text-foreground">
+                  {surahs?.find((s) => s.number === lastRead.surah)?.englishName || `Surah ${lastRead.surah}`} · Ayah {lastRead.ayah}
+                </span>
+              </p>
+            </div>
+            <Button
+              size="sm"
+              className="gap-2 rounded-full"
+              onClick={() => {
+                setMode("surah");
+                if (lastRead.surah !== selectedSurah) {
+                  setSelectedSurah(lastRead.surah);
+                  setPendingNavigation({ surah: lastRead.surah, ayah: lastRead.ayah });
+                } else {
+                  setCurrentVerse(lastRead.ayah);
+                  scrollToVerse(lastRead.ayah);
+                }
+              }}
+            >
+              <CornerDownRight className="h-4 w-4" /> Continue
+            </Button>
+          </div>
+        )}
 
+        {/* Progress summary */}
+        {!focusMode && totalVerses > 0 && (
+          <div className="mb-6 grid grid-cols-3 gap-3">
+            <div className="rounded-2xl border border-border/60 bg-card p-3 text-center shadow-card">
+              <p className="text-lg font-bold text-primary sm:text-xl">{progressPercent}%</p>
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">This {mode === "juz" ? "Juz" : "Surah"}</p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-card p-3 text-center shadow-card">
+              <p className="text-lg font-bold text-primary sm:text-xl">{todayCount}</p>
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Ayahs today</p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-card p-3 text-center shadow-card">
+              <p className="text-lg font-bold text-primary sm:text-xl">{quranCompletion}%</p>
+              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">Quran read</p>
+            </div>
+          </div>
+        )}
+
+        {isVersesLoading ? (
+          <div className="space-y-6">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-3xl border border-border/60 bg-card p-6">
+                <Skeleton className="mb-4 h-6 w-12" />
+                <Skeleton className="mb-4 h-20 w-full" />
+                <Skeleton className="mb-3 h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
+              </div>
+            ))}
+          </div>
+        ) : verses && verses.length > 0 ? (
+          <div data-testid="container-verses">
+            {verses.map((verse, i) => {
+              const position = mode === "juz" ? i + 1 : verse.ayah.numberInSurah;
+              const isBookmarked = bookmarkedVerses.some((v) => v.surah === (verse.ayah.surah?.number || selectedSurah) && v.ayah === verse.ayah.numberInSurah);
+              return (
+                <VerseDisplay
+                  key={verse.ayah.number}
+                  verse={verse}
+                  memorizeMode={memorizeMode}
+                  showSurahName={mode === "juz"}
+                  isBookmarked={isBookmarked}
+                  isPlaying={isAudioPlaying && position === currentVerse}
+                  hasNote={Boolean(noteFor(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah))}
+                  isHighlighted={position === currentVerse}
+                  onBookmarkClick={() => toggleBookmark(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah)}
+                  onNoteClick={() => openNoteEditor(verse.ayah.numberInSurah)}
+                  onVerseClick={() => handleVerseClick(position)}
+                  onPlayClick={() => handlePlayVerseClick(position)}
+                />
+              );
+            })}
+
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Button variant="outline" className="gap-2 rounded-full" onClick={handlePreviousVerse}>
+                <ChevronUp className="h-4 w-4" /> Previous ayah
+              </Button>
+              <Button className="gap-2 rounded-full" onClick={() => { handleNextVerse(); setShouldAutoPlay(false); }}>
+                Next ayah <ChevronDown className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <BookOpen className="mb-4 h-16 w-16 text-muted-foreground/50" />
+            {versesError ? (
+              <>
+                <p className="mb-2 text-lg font-medium text-destructive">Failed to load verses</p>
+                <p className="max-w-md text-sm text-muted-foreground">
+                  {versesError instanceof Error ? versesError.message : "Unable to load Quran verses. Please check your internet connection and try again."}
+                </p>
+                <Button variant="outline" className="mt-4" onClick={() => window.location.reload()} data-testid="button-retry">
+                  Reload Page
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="mb-2 text-lg font-medium">No verses found</p>
+                <p className="text-sm text-muted-foreground">Please select a surah to start reading</p>
+              </>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Mobile voice navigation */}
       {verses && (
-        <div className={`md:hidden fixed right-4 z-50 transition-all duration-300 bottom-36`}>
+        <div className="fixed bottom-36 right-4 z-40 md:hidden">
           <VoiceRecognitionButton
             verses={verses}
             surahs={surahs}
@@ -891,43 +1182,7 @@ export default function QuranReader() {
               setSelectedVerseForTafseer(ayah);
               setIsTafseerOpen(true);
             }}
-            onNavigate={(surah: number, ayah: number) => {
-              console.log(`🎯 Mobile Voice Navigation: Surah ${surah}, Verse ${ayah}`);
-              setSelectedVerseForTafseer(null);
-              setIsAudioPlaying(true);
-              setShouldAutoPlay(true);
-              setIsPlayerVisible(true);
-              if (mode === 'juz' && verses && verses.length > 0) {
-                const idx = verses.findIndex(v => v.ayah.surah?.number === surah && v.ayah.numberInSurah === ayah);
-                if (idx >= 0) {
-                  setCurrentVerse(idx + 1);
-                  setIsAudioPlaying(true);
-                  setShouldAutoPlay(true);
-                  setTimeout(() => {
-                    const verseElement = document.querySelector(`[data-verse-number="${ayah}"]`);
-                    if (verseElement) {
-                      verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                  }, 100);
-                  return;
-                }
-              }
-              setMode('surah');
-              if (surah !== selectedSurah) {
-                setSelectedSurah(surah);
-                setPendingNavigation({ surah, ayah });
-              } else {
-                setCurrentVerse(ayah);
-                setIsAudioPlaying(true);
-                setShouldAutoPlay(true);
-                setTimeout(() => {
-                  const verseElement = document.querySelector(`[data-verse-number="${ayah}"]`);
-                  if (verseElement) {
-                    verseElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }
-                }, 100);
-              }
-            }}
+            onNavigate={handleVoiceNavigate}
           />
         </div>
       )}
@@ -938,14 +1193,16 @@ export default function QuranReader() {
           minimized={playerMinimized}
           onMinimizeToggle={() => setPlayerMinimized((v) => !v)}
           audioUrl={audioUrl}
-          currentVerse={currentVerse}
-          totalVerses={verses.length}
-          onPrevious={handlePreviousVerse}
-          onNext={handleNextVerse}
+          currentVerse={isSurahReciter ? 1 : currentVerse}
+          totalVerses={isSurahReciter ? 1 : totalVerses}
+          mode={isSurahReciter ? "surah" : "ayah"}
+          surahName={currentSurah?.englishName}
+          onPrevious={isSurahReciter ? goToPreviousSurah : handlePreviousVerse}
+          onNext={isSurahReciter ? goToNextSurah : handleNextVerse}
           onVerseChange={setCurrentVerse}
           selectedReciter={selectedReciter}
-          onReciterChange={setSelectedReciter}
-          isLoading={isVersesLoading}
+          onReciterChange={handleReciterChange}
+          isLoading={isVersesLoading || (isSurahReciter && isCatalogLoading)}
           onPlayingChange={setIsAudioPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isAudioPlaying}
@@ -953,9 +1210,9 @@ export default function QuranReader() {
           onClose={() => {
             setIsPlayerVisible(false);
             setIsAudioPlaying(false);
-            setPlayerMinimized(false);
+            setPlayerMinimized(true);
           }}
-          onEnded={handleAudioEnded}
+          onEnded={isSurahReciter ? goToNextSurah : handleAudioEnded}
         />
       )}
 
@@ -979,7 +1236,7 @@ export default function QuranReader() {
           </DialogHeader>
           <div className="space-y-3">
             <textarea
-              className="w-full min-h-[120px] rounded-md border border-input bg-background p-3 text-sm"
+              className="min-h-[120px] w-full rounded-md border border-input bg-background p-3 text-sm"
               placeholder="Write your reflection, tafsir insight, or reminder…"
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
@@ -994,7 +1251,7 @@ export default function QuranReader() {
             {noteTarget !== null && noteFor(selectedSurah, noteTarget) && (
               <Button
                 variant="ghost"
-                className="text-destructive gap-2"
+                className="gap-2 text-destructive"
                 onClick={() => {
                   const existing = noteFor(selectedSurah, noteTarget);
                   if (existing) deleteNote(existing.id);
@@ -1005,7 +1262,7 @@ export default function QuranReader() {
               </Button>
             )}
             <Button onClick={saveNote} className="gap-2">
-              <CornerDownRight className="w-4 h-4" /> Save note
+              <Bookmark className="h-4 w-4" /> Save note
             </Button>
           </DialogFooter>
         </DialogContent>

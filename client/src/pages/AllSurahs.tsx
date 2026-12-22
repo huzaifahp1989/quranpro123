@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
-import { BookOpen } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { ChevronRight, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { TopNav } from "@/components/TopNav";
+import { useSettings } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 
 interface Surah {
   number: number;
@@ -133,70 +135,149 @@ const surahs: Surah[] = [
 ];
 
 export default function AllSurahs() {
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const { settings, toggleTheme } = useSettings();
+  const [query, setQuery] = useState("");
   const [expandedSurah, setExpandedSurah] = useState<number | null>(null);
 
-  useEffect(() => {
-    const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
-    if (savedTheme) {
-      setTheme(savedTheme);
-    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      setTheme('dark');
-      document.documentElement.classList.add('dark');
-    }
-  }, []);
-
-  const toggleTheme = () => {
-    const newTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(newTheme);
-    localStorage.setItem('theme', newTheme);
-    document.documentElement.classList.toggle('dark', newTheme === 'dark');
-  };
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return surahs;
+    return surahs.filter(
+      (surah) =>
+        surah.name.toLowerCase().includes(q) ||
+        surah.theme.toLowerCase().includes(q) ||
+        surah.summary.toLowerCase().includes(q) ||
+        String(surah.number) === q ||
+        surah.arabicName.includes(query.trim())
+    );
+  }, [query]);
 
   return (
-    <div className="min-h-screen bg-background">
-      <TopNav title="All Surahs" subtitle="114 Chapters of the Quran" theme={theme} onThemeToggle={toggleTheme} pageIcon="surahs" />
-      
-      <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
-        <div className="mb-6">
-          <h2 className="text-2xl sm:text-3xl font-bold mb-2">The 114 Surahs of the Quran</h2>
-          <p className="text-sm sm:text-base text-muted-foreground">
-            Complete summaries of all chapters • {surahs.length} results found
+    <div className="pb-8">
+      <TopNav
+        title="All Surahs"
+        subtitle="114 Chapters of the Quran"
+        theme={settings.theme}
+        onThemeToggle={toggleTheme}
+        pageIcon="surahs"
+      />
+
+      <section className="page-shell py-10 sm:py-12">
+        <div className="animate-fade-up">
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+            The 114 Surahs of the Quran
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">
+            Browse every chapter, read a short summary, and open any surah in the reader.
           </p>
-        </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          {surahs.map((surah) => (
-            <Card key={surah.number} className="hover-elevate cursor-pointer transition-all p-3 sm:p-4">
-              <div className="mb-2">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div>
-                    <h3
-                      className="text-sm sm:text-base font-semibold cursor-pointer"
-                      onClick={() => setExpandedSurah(expandedSurah === surah.number ? null : surah.number)}
+          <div className="relative mt-6 max-w-md">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search surahs by name, theme or number"
+              aria-label="Search surahs"
+              className="h-11 rounded-full pl-9"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="page-shell">
+        <p className="mb-4 text-xs text-muted-foreground">
+          {filtered.length} of {surahs.length} surahs
+        </p>
+
+        {filtered.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-card p-10 text-center shadow-card animate-scale-in">
+            <p className="font-display text-lg font-semibold">No surahs found</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Try a different name or clear your search.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((surah) => {
+              const expanded = expandedSurah === surah.number;
+              return (
+                <div
+                  key={surah.number}
+                  className="group flex flex-col rounded-2xl border border-border bg-card p-5 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 font-display text-sm font-bold text-primary">
+                      {surah.number}
+                    </span>
+                    <span
+                      className="arabic-display text-xl text-muted-foreground"
+                      dir="rtl"
+                      lang="ar"
                     >
-                      {surah.number}. {surah.name}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-muted-foreground">{surah.theme}</p>
+                      {surah.arabicName}
+                    </span>
                   </div>
-                  <span className="font-arabic text-lg sm:text-xl shrink-0">{surah.arabicName}</span>
-                </div>
 
-                <div className="flex flex-wrap gap-2 mb-3 text-xs">
-                  <span className="bg-primary/10 px-2 py-1 rounded">{surah.ayatCount} Ayat</span>
-                  <span className="bg-primary/10 px-2 py-1 rounded">Para {surah.para}</span>
-                  <span className={`px-2 py-1 rounded ${surah.revelation === 'Meccan' ? 'bg-blue-500/10' : 'bg-green-500/10'}`}>
-                    {surah.revelation}
-                  </span>
+                  <Link href={`/read?surah=${surah.number}`}>
+                    <h3 className="mt-4 cursor-pointer font-display text-lg font-bold tracking-tight transition-colors hover:text-primary">
+                      {surah.name}
+                    </h3>
+                  </Link>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{surah.theme}</p>
+
+                  <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                    <span className="rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary">
+                      {surah.ayatCount} Ayat
+                    </span>
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
+                      Juz {surah.para}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-1",
+                        surah.revelation === "Meccan"
+                          ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      )}
+                    >
+                      {surah.revelation}
+                    </span>
+                  </div>
+
+                  <p
+                    className={cn(
+                      "mt-4 text-xs leading-relaxed text-muted-foreground",
+                      !expanded && "line-clamp-3"
+                    )}
+                  >
+                    {surah.summary}
+                  </p>
+
+                  <div className="mt-auto flex items-center justify-between pt-4">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSurah(expanded ? null : surah.number)
+                      }
+                      aria-expanded={expanded}
+                      className="text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {expanded ? "Hide summary" : "Read summary"}
+                    </button>
+                    <Link href={`/read?surah=${surah.number}`}>
+                      <span className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary">
+                        Read Surah
+                        <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </Link>
+                  </div>
                 </div>
-              </div>
-              <p className={`text-xs sm:text-sm text-muted-foreground leading-relaxed ${expandedSurah === surah.number ? '' : 'line-clamp-3'}`}>
-                {surah.summary}
-              </p>
-            </Card>
-          ))}
-        </div>
-      </main>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -37,18 +37,18 @@ export function SurahSelector({ surahs, selectedSurah, onSurahChange, isLoading 
         disabled={isLoading}
       >
         <SelectTrigger 
-          className="w-full sm:w-[280px] h-11" 
+          className="h-11 w-full min-w-0 sm:w-[280px]" 
           data-testid="select-surah"
         >
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-muted-foreground" />
+          <div className="flex w-full min-w-0 items-center gap-2 overflow-hidden text-left [&>span]:min-w-0 [&>span]:flex-1">
+            <BookOpen className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
             <SelectValue>
               {currentSurah ? (
-                <span className="flex items-center gap-2">
-                  <span className="font-medium">{currentSurah.number}.</span>
-                  <span className="font-arabic text-base">{currentSurah.name}</span>
-                  <span className="text-muted-foreground">•</span>
-                  <span>{currentSurah.englishName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 font-medium">{currentSurah.number}.</span>
+                  <span className="font-arabic hidden shrink-0 text-base sm:inline">{currentSurah.name}</span>
+                  <span className="hidden shrink-0 text-muted-foreground sm:inline">•</span>
+                  <span className="min-w-0 truncate">{currentSurah.englishName}</span>
                 </span>
               ) : (
                 "Select Surah"

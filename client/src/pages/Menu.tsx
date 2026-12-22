@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { BookOpen, GraduationCap, Book, Home, Library, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight } from "lucide-react";
+import { BookOpen, GraduationCap, Book, Bookmark, Headphones, Home, Library, Mic2, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight, Layers, Languages, History, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TopNav } from "@/components/TopNav";
@@ -26,8 +26,16 @@ export default function Menu() {
   };
 
   const menuItems = [
-    { name: "Quran Reader", href: "/", icon: Home, description: "Read the Noble Quran with translation and audio" },
+    { name: "Read Quran", href: "/read", icon: Home, description: "Read the Noble Quran with translation and audio" },
+    { name: "Listen", href: "/listen", icon: Headphones, description: "Continuous recitation with a full player" },
     { name: "All Surahs", href: "/surahs", icon: Library, description: "Browse all 114 Surahs of the Quran" },
+    { name: "30 Juz", href: "/juz", icon: Layers, description: "Read the Quran part by part" },
+    { name: "Translations", href: "/translations", icon: Languages, description: "Explore Quran translations in many languages" },
+    { name: "Reading Goals", href: "/goals", icon: Target, description: "Track your goals and Quran completion" },
+    { name: "Reading History", href: "/history", icon: History, description: "Your recent reading activity" },
+    { name: "Reminders", href: "/reminders", icon: Sparkles, description: "Daily Quranic reminders" },
+    { name: "Reciters", href: "/reciters", icon: Mic2, description: "Discover world-class Quran reciters" },
+    { name: "Bookmarks", href: "/bookmarks", icon: Bookmark, description: "Your saved ayahs, ready to resume" },
     { name: "Memorize", href: "/memorize", icon: Brain, description: "Tools to help you memorize the Quran" },
     { name: "Hifz Planner", href: "/hifz", icon: Target, description: "Plan, track and review your memorization" },
     { name: "Notes & Bookmarks", href: "/notes", icon: StickyNote, description: "Your ayah notes, tags and bookmarks" },

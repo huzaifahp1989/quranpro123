@@ -9,6 +9,9 @@ export default {
         lg: "1rem",
         md: "0.75rem",
         sm: "0.5rem",
+        xl: "1.25rem",
+        "2xl": "1.5rem",
+        "3xl": "2rem",
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -55,6 +58,11 @@ export default {
         gold: {
           DEFAULT: "hsl(var(--gold) / <alpha-value>)",
           foreground: "hsl(var(--gold-foreground) / <alpha-value>)",
+          soft: "hsl(var(--gold-soft) / <alpha-value>)",
+        },
+        forest: {
+          DEFAULT: "hsl(var(--forest) / <alpha-value>)",
+          foreground: "hsl(var(--forest-foreground) / <alpha-value>)",
         },
         chart: {
           "1": "hsl(var(--chart-1) / <alpha-value>)",
@@ -91,6 +99,7 @@ export default {
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
         arabic: ["var(--font-arabic)"],
+        display: ["var(--font-display)"],
       },
       keyframes: {
         "accordion-down": {

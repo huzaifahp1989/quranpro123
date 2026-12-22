@@ -1,43 +1,70 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Layers, Book, GraduationCap, Menu as MenuIcon } from "lucide-react";
+import { BookOpen, Headphones, Home, Bookmark, LayoutGrid } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+const navItems = [
+  { name: "Home", href: "/", icon: Home },
+  { name: "Read", href: "/read", icon: BookOpen },
+  { name: "Listen", href: "/listen", icon: Headphones },
+  { name: "Bookmarks", href: "/bookmarks", icon: Bookmark },
+  { name: "More", href: "/menu", icon: LayoutGrid },
+];
+
+/**
+ * Mobile navigation: instead of a permanent bottom bar, a single floating icon
+ * sits above the docked player. Tapping it opens the navigation menu so the
+ * full page stays visible while reading or listening.
+ */
 export function BottomNav() {
   const [location] = useLocation();
+  const [open, setOpen] = useState(false);
 
-  const navItems = [
-    { name: "Home", href: "/", icon: BookOpen },
-    { name: "Surahs", href: "/surahs", icon: Layers },
-    { name: "Memorize", href: "/memorize", icon: Book },
-    { name: "Kids", href: "/kids", icon: GraduationCap },
-    { name: "Menu", href: "/menu", icon: MenuIcon },
-  ];
-
-  const isActive = (href: string) => (href === "/" ? location === "/" : location.startsWith(href));
+  const isActive = (href: string) =>
+    href === "/" ? location === "/" : location === href || location.startsWith(`${href}/`);
 
   return (
-    <div className="w-full shrink-0 border-t border-border bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-safe">
-      <div className="flex h-16 items-stretch justify-around px-1">
-        {navItems.map((item) => {
-          const active = isActive(item.href);
-          return (
-            <Link key={item.href} href={item.href}>
-              <div
-                className={cn(
-                  "relative flex h-full min-w-[56px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 px-1 transition-colors",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {active && <span className="absolute top-0 h-1 w-8 rounded-full bg-gold" />}
-                <item.icon className={cn("h-5 w-5", active && "stroke-[2.4]")} />
-                <span className={cn("text-[10px] leading-none", active ? "font-semibold" : "font-medium")}>
-                  {item.name}
-                </span>
-              </div>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open navigation menu"
+        aria-haspopup="menu"
+        data-testid="btn-floating-nav"
+        className="absolute bottom-4 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-gradient text-white shadow-card ring-1 ring-primary/30 transition-transform hover:scale-105 active:scale-95 lg:hidden"
+      >
+        <LayoutGrid className="h-6 w-6" />
+      </button>
+
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom" className="rounded-t-3xl pb-safe">
+          <SheetHeader className="text-left">
+            <SheetTitle className="font-display">Navigate</SheetTitle>
+          </SheetHeader>
+          <div className="mt-5 grid grid-cols-2 gap-3 pb-2">
+            {navItems.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
+                  <div
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-3 rounded-2xl border px-4 py-4 transition-colors",
+                      active
+                        ? "border-primary/40 bg-primary/10 text-primary"
+                        : "border-border text-foreground hover:bg-accent"
+                    )}
+                  >
+                    <item.icon className={cn("h-5 w-5 shrink-0", active && "stroke-[2.4]")} />
+                    <span className="text-sm font-medium">{item.name}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

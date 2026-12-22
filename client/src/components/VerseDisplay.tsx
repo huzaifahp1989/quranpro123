@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { BookmarkIcon, Play, Volume2, Copy, Share2, StickyNote, Eye, EyeOff, Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import {
+  BookmarkIcon,
+  Play,
+  Pause,
+  Volume2,
+  Copy,
+  Share2,
+  StickyNote,
+  Eye,
+  EyeOff,
+  Check,
+} from "lucide-react";
 import { VerseWithTranslations } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { playTranslationAudio } from "@/lib/speech";
@@ -11,9 +20,11 @@ import { useToast } from "@/hooks/use-toast";
 interface VerseDisplayProps {
   verse: VerseWithTranslations;
   isHighlighted?: boolean;
+  isPlaying?: boolean;
   isBookmarked?: boolean;
   hasNote?: boolean;
   memorizeMode?: boolean;
+  showSurahName?: boolean;
   onVerseClick?: (verseNumber: number) => void;
   onPlayClick?: (verseNumberInSurah: number) => void;
   onBookmarkClick?: (ayahNumberInSurah: number) => void;
@@ -23,9 +34,11 @@ interface VerseDisplayProps {
 export function VerseDisplay({
   verse,
   isHighlighted,
+  isPlaying,
   isBookmarked,
   hasNote,
   memorizeMode,
+  showSurahName,
   onVerseClick,
   onPlayClick,
   onBookmarkClick,
@@ -42,6 +55,7 @@ export function VerseDisplay({
   }, [memorizeMode]);
 
   const hidden = Boolean(memorizeMode) && !revealed;
+  const surahRef = `${ayah.surah?.englishName || ""} ${ayah.surah?.number ?? ""}:${ayah.numberInSurah}`.trim();
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -49,7 +63,7 @@ export function VerseDisplay({
   };
 
   const buildPlainText = () => {
-    const parts = [`${ayah.text}`, `— ${ayah.surah?.englishName || ""} ${ayah.surah?.number ?? ""}:${ayah.numberInSurah}`];
+    const parts = [`${ayah.text}`, `— ${surahRef}`];
     if (urduTranslation) parts.push(urduTranslation.text);
     if (englishTranslation) parts.push(englishTranslation.text);
     return parts.filter(Boolean).join("\n\n");
@@ -68,7 +82,7 @@ export function VerseDisplay({
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const link = `${window.location.origin}/?surah=${ayah.surah?.number}&ayah=${ayah.numberInSurah}`;
+    const link = `${window.location.origin}/read?surah=${ayah.surah?.number}&ayah=${ayah.numberInSurah}`;
     const text = `${buildPlainText()}\n\n${link}`;
     try {
       if (navigator.share) {
@@ -82,89 +96,92 @@ export function VerseDisplay({
     }
   };
 
-  const arabicFontSize = `calc(${settings.arabicFontScale} * clamp(1.75rem, 5vw, 3rem))`;
-  const urduFontSize = `calc(${settings.translationFontScale} * clamp(1.125rem, 2.2vw, 1.25rem))`;
+  const arabicFontSize = `calc(${settings.arabicFontScale} * clamp(1.6rem, 5.5vw, 2.85rem))`;
+  const urduFontSize = `calc(${settings.translationFontScale} * clamp(1.0625rem, 2.2vw, 1.25rem))`;
   const englishFontSize = `calc(${settings.translationFontScale} * clamp(1rem, 2vw, 1.125rem))`;
 
+  const actionBtn =
+    "flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
   return (
-    <div
+    <article
       className={cn(
-        "group relative mb-8 sm:mb-12 p-6 sm:p-8 rounded-2xl border transition-all hover:shadow-md bg-card",
+        "group relative mb-4 rounded-3xl border bg-card p-4 shadow-card transition-all duration-300 sm:mb-6 sm:p-6",
         isHighlighted
-          ? "border-primary/50 shadow-sm ring-1 ring-primary/20"
-          : "border-border/60 shadow-sm"
+          ? "border-primary/45 ring-2 ring-primary/15"
+          : "border-border/60 hover:border-primary/25 hover:shadow-lift"
       )}
       data-testid={`verse-${ayah.numberInSurah}`}
       data-verse-number={ayah.numberInSurah}
+      aria-label={`Ayah ${ayah.numberInSurah}`}
       onClick={(e) => {
         e.stopPropagation();
         onVerseClick?.(ayah.numberInSurah);
       }}
     >
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <Badge
-          variant="outline"
-          className="rounded-full h-7 w-7 flex items-center justify-center font-medium shrink-0 text-xs"
-          data-testid={`badge-verse-number-${ayah.numberInSurah}`}
-        >
-          {ayah.numberInSurah}
-        </Badge>
-        <div className="flex items-center gap-1">
-          <button
-            className="p-2 rounded-full hover-elevate transition-all"
-            onClick={handlePlayClick}
-            data-testid={`button-play-verse-${ayah.numberInSurah}`}
-            aria-label="Play verse"
+      {/* Highlight side accent */}
+      {isHighlighted && (
+        <span className="absolute inset-y-6 left-0 w-1 rounded-full bg-emerald-gradient" aria-hidden />
+      )}
+
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className="flex h-8 min-w-8 items-center justify-center rounded-full border border-gold/40 bg-gold/10 px-2 text-xs font-bold text-foreground/80"
+            data-testid={`badge-verse-number-${ayah.numberInSurah}`}
           >
-            <Play className="w-4 h-4 text-primary fill-primary" />
+            {ayah.numberInSurah}
+          </span>
+          {showSurahName && ayah.surah?.englishName && (
+            <span className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {ayah.surah.number}. {ayah.surah.englishName}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+          <button className={actionBtn} onClick={handlePlayClick} aria-label="Play ayah" data-testid={`button-play-verse-${ayah.numberInSurah}`}>
+            {isPlaying ? <Pause className="h-[18px] w-[18px] fill-current text-primary" /> : <Play className="h-[18px] w-[18px] fill-current" />}
           </button>
           <button
-            className="p-2 rounded-full hover-elevate transition-all"
+            className={cn(actionBtn, hasNote && "text-primary")}
             onClick={(e) => { e.stopPropagation(); onNoteClick?.(ayah.numberInSurah); }}
             aria-label="Add note"
             data-testid={`button-note-${ayah.numberInSurah}`}
           >
-            <StickyNote className={cn("w-4 h-4", hasNote ? "text-primary fill-primary/20" : "text-muted-foreground")} />
+            <StickyNote className={cn("h-[18px] w-[18px]", hasNote && "fill-primary/20")} />
           </button>
-          <button
-            className="p-2 rounded-full hover-elevate transition-all"
-            onClick={handleCopy}
-            aria-label="Copy verse"
-          >
-            {copied ? <Check className="w-4 h-4 text-primary" /> : <Copy className="w-4 h-4 text-muted-foreground" />}
+          <button className={actionBtn} onClick={handleCopy} aria-label="Copy ayah">
+            {copied ? <Check className="h-[18px] w-[18px] text-primary" /> : <Copy className="h-[18px] w-[18px]" />}
           </button>
-          <button
-            className="p-2 rounded-full hover-elevate transition-all"
-            onClick={handleShare}
-            aria-label="Share verse"
-          >
-            <Share2 className="w-4 h-4 text-muted-foreground" />
+          <button className={actionBtn} onClick={handleShare} aria-label="Share ayah">
+            <Share2 className="h-[18px] w-[18px]" />
           </button>
           {memorizeMode && (
             <button
-              className="p-2 rounded-full hover-elevate transition-all"
+              className={actionBtn}
               onClick={(e) => { e.stopPropagation(); setRevealed((v) => !v); }}
-              aria-label={revealed ? "Hide verse" : "Reveal verse"}
+              aria-label={revealed ? "Hide ayah" : "Reveal ayah"}
             >
-              {revealed ? <EyeOff className="w-4 h-4 text-primary" /> : <Eye className="w-4 h-4 text-primary" />}
+              {revealed ? <EyeOff className="h-[18px] w-[18px] text-primary" /> : <Eye className="h-[18px] w-[18px] text-primary" />}
             </button>
           )}
           <button
-            className={cn("p-2 rounded-full hover-elevate transition-all", !isBookmarked && "opacity-60 group-hover:opacity-100")}
+            className={cn(actionBtn, isBookmarked ? "text-primary" : "sm:opacity-60 sm:group-hover:opacity-100")}
             onClick={(e) => { e.stopPropagation(); onBookmarkClick?.(ayah.numberInSurah); }}
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark ayah"}
             data-testid={`button-bookmark-${ayah.numberInSurah}`}
-            aria-label="Bookmark verse"
           >
-            <BookmarkIcon className={cn("w-4 h-4", isBookmarked ? "text-primary fill-primary" : "text-muted-foreground")} />
+            <BookmarkIcon className={cn("h-[18px] w-[18px]", isBookmarked && "fill-primary")} />
           </button>
         </div>
       </div>
 
-      <div className="space-y-8">
-        <div
+      <div className="space-y-3 sm:space-y-4">
+        <p
           className={cn(
-            "font-arabic text-right arabic-verse py-2 transition-all",
-            hidden && "blur-md select-none cursor-pointer"
+            "arabic-display py-1 text-right transition-all",
+            hidden && "cursor-pointer select-none blur-md"
           )}
           style={{ fontSize: arabicFontSize, lineHeight: settings.lineHeight }}
           dir="rtl"
@@ -173,21 +190,28 @@ export function VerseDisplay({
           onClick={hidden ? (e) => { e.stopPropagation(); setRevealed(true); } : undefined}
         >
           {ayah.text}
-        </div>
+          <span className="mx-1 inline-flex h-7 w-7 translate-y-[-2px] items-center justify-center rounded-full border border-gold/50 bg-gold/10 align-middle text-[11px] font-bold text-foreground/70" aria-hidden>
+            {ayah.numberInSurah}
+          </span>
+        </p>
 
         {settings.showUrdu && urduTranslation && (
-          <div className="pt-6 border-t border-border/40">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-semibold text-primary/80 uppercase tracking-wider bg-primary/10 px-2 py-1 rounded-md">
-                Urdu
+          <div className="rounded-2xl bg-muted/40 p-3 sm:p-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">
+                Urdu · Fateh Muhammad Jalandhry
               </span>
-              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); playTranslationAudio(ayah.number, 'ur', urduTranslation.text); }} className="h-8 px-3 gap-2 rounded-full hover:bg-primary/10 text-muted-foreground hover:text-primary">
-                <Volume2 className="w-4 h-4" />
-                <span className="text-xs font-medium">Listen</span>
-              </Button>
+              <button
+                className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                onClick={(e) => { e.stopPropagation(); playTranslationAudio(ayah.number, "ur", urduTranslation.text); }}
+                aria-label="Listen to Urdu translation"
+              >
+                <Volume2 className="h-4 w-4" />
+                Listen
+              </button>
             </div>
             <p
-              className={cn("leading-loose text-card-foreground/90 font-serif transition-all", hidden && "blur-sm select-none")}
+              className={cn("font-serif leading-loose text-card-foreground/90 transition-all", hidden && "select-none blur-sm")}
               style={{ fontSize: urduFontSize }}
               dir="rtl"
               data-testid={`text-urdu-${ayah.numberInSurah}`}
@@ -198,18 +222,22 @@ export function VerseDisplay({
         )}
 
         {settings.showEnglish && englishTranslation && (
-          <div className="pt-6 border-t border-border/40">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-semibold text-primary/80 uppercase tracking-wider bg-primary/10 px-2 py-1 rounded-md">
-                English
+          <div className="rounded-2xl bg-muted/40 p-3 sm:p-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">
+                English · Sahih International
               </span>
-              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); playTranslationAudio(ayah.number, 'en', englishTranslation.text); }} className="h-8 px-3 gap-2 rounded-full hover:bg-primary/10 text-muted-foreground hover:text-primary">
-                <Volume2 className="w-4 h-4" />
-                <span className="text-xs font-medium">Listen</span>
-              </Button>
+              <button
+                className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                onClick={(e) => { e.stopPropagation(); playTranslationAudio(ayah.number, "en", englishTranslation.text); }}
+                aria-label="Listen to English translation"
+              >
+                <Volume2 className="h-4 w-4" />
+                Listen
+              </button>
             </div>
             <p
-              className={cn("leading-relaxed text-card-foreground/90 transition-all", hidden && "blur-sm select-none")}
+              className={cn("leading-relaxed text-card-foreground/90 transition-all", hidden && "select-none blur-sm")}
               style={{ fontSize: englishFontSize }}
               data-testid={`text-english-${ayah.numberInSurah}`}
             >
@@ -218,6 +246,6 @@ export function VerseDisplay({
           </div>
         )}
       </div>
-    </div>
+    </article>
   );
 }
