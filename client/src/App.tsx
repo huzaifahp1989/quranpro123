@@ -32,6 +32,7 @@ import Translations from "@/pages/Translations";
 import ReadingGoals from "@/pages/ReadingGoals";
 import ReadingHistory from "@/pages/ReadingHistory";
 import Reminders from "@/pages/Reminders";
+import OfflineDownloads from "@/pages/OfflineDownloads";
 import { BottomNav } from "@/components/BottomNav";
 import { PwaBanner } from "@/components/PwaBanner";
 
@@ -48,6 +49,7 @@ function Router() {
       <Route path="/goals" component={ReadingGoals} />
       <Route path="/history" component={ReadingHistory} />
       <Route path="/reminders" component={Reminders} />
+      <Route path="/offline" component={OfflineDownloads} />
       <Route path="/menu" component={Menu} />
       <Route path="/settings" component={Settings} />
       <Route path="/hifz" component={HifzPlanner} />

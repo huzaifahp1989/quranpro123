@@ -23,6 +23,7 @@ import {
   Baby,
   BookKey,
   Video,
+  CloudDownload,
   ChevronRight,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
@@ -56,6 +57,7 @@ const primaryNav = [
 ];
 
 const moreNav = [
+  { name: "Offline Downloads", href: "/offline", icon: CloudDownload, description: "Save the full Quran for offline reading & listening" },
   { name: "30 Juz", href: "/juz", icon: Layers, description: "Browse the Quran by its 30 parts" },
   { name: "Translations", href: "/translations", icon: Languages, description: "Explore Quran translations" },
   { name: "Reading Goals", href: "/goals", icon: Target, description: "Track your goals and completion" },

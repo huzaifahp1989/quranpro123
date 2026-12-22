@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { BookOpen, GraduationCap, Book, Bookmark, Headphones, Home, Library, Mic2, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight, Layers, Languages, History, Sparkles } from "lucide-react";
+import { BookOpen, GraduationCap, Book, Bookmark, Headphones, Home, Library, Mic2, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight, Layers, Languages, History, Sparkles, CloudDownload } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TopNav } from "@/components/TopNav";
@@ -28,6 +28,7 @@ export default function Menu() {
   const menuItems = [
     { name: "Read Quran", href: "/read", icon: Home, description: "Read the Noble Quran with translation and audio" },
     { name: "Listen", href: "/listen", icon: Headphones, description: "Continuous recitation with a full player" },
+    { name: "Offline Downloads", href: "/offline", icon: CloudDownload, description: "Save the full Quran for offline reading & listening" },
     { name: "All Surahs", href: "/surahs", icon: Library, description: "Browse all 114 Surahs of the Quran" },
     { name: "30 Juz", href: "/juz", icon: Layers, description: "Read the Quran part by part" },
     { name: "Translations", href: "/translations", icon: Languages, description: "Explore Quran translations in many languages" },
