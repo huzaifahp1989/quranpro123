@@ -8,7 +8,7 @@ import {
   insertUserProgressSchema,
   insertQuizResultSchema,
   insertDailyChallengeSchema
-} from "@shared/schema";
+} from "../shared/schema";
 import { randomUUID } from "crypto";
 
 const ALQURAN_CLOUD_API = "http://api.alquran.cloud/v1";
@@ -1364,11 +1364,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Pre-load Quran data in background for instant voice search
-
-  preloadQuranData().catch(err => {
-    console.error("Failed to pre-load Quran data:", err);
-  });
+  // Pre-load Quran data in background for instant voice search.
+  // Skipped on Vercel: serverless instances are short-lived, so pre-loading
+  // all 114 surahs on every cold start only slows requests down.
+  if (!process.env.VERCEL) {
+    preloadQuranData().catch(err => {
+      console.error("Failed to pre-load Quran data:", err);
+    });
+  }
   
   return httpServer;
 }
