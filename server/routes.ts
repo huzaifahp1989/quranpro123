@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import axios from "axios";
 import { storage } from "./storage.js";
+import { registerAssistantRoutes } from "./assistant.js";
 import { 
   insertBookmarkSchema,
   insertRecitationAttemptSchema,
@@ -1394,6 +1395,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Failed to update user" });
     }
   });
+
+  // AI Q&A assistant backed by the public Quran/Hadith content APIs.
+  registerAssistantRoutes(app);
 
   // Pre-load Quran data in background for instant voice search.
   // Skipped on Vercel: serverless instances are short-lived, so pre-loading

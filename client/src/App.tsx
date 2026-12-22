@@ -8,6 +8,7 @@ import { SettingsProvider } from "@/lib/settings";
 import Home from "@/pages/Home";
 import QuranReader from "@/pages/QuranReader";
 import HadithBrowser from "@/pages/HadithBrowser";
+import Assistant from "@/pages/Assistant";
 import KidsLearning from "@/pages/KidsLearning";
 import QuranicStories from "@/pages/QuranicStories";
 import AllSurahs from "@/pages/AllSurahs";
@@ -51,6 +52,7 @@ function Router() {
       <Route path="/hifz" component={HifzPlanner} />
       <Route path="/notes" component={Notes} />
       <Route path="/hadith" component={HadithBrowser} />
+      <Route path="/assistant" component={Assistant} />
       <Route path="/kids" component={KidsLearning} />
       <Route path="/stories" component={QuranicStories} />
       <Route path="/surahs" component={AllSurahs} />

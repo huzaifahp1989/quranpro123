@@ -43,7 +43,7 @@ interface TopNavProps {
   subtitle?: string;
   theme: 'light' | 'dark';
   onThemeToggle: () => void;
-  pageIcon?: 'quran' | 'kids' | 'hadith' | 'fiqh' | 'surahs' | 'stories' | 'memorize' | 'audio' | 'reciters' | 'bookmarks' | 'juz' | 'translations' | 'history' | 'goals' | 'reminders';
+  pageIcon?: 'quran' | 'kids' | 'hadith' | 'fiqh' | 'surahs' | 'stories' | 'memorize' | 'audio' | 'reciters' | 'bookmarks' | 'juz' | 'translations' | 'history' | 'goals' | 'reminders' | 'assistant';
 }
 
 const primaryNav = [
@@ -67,6 +67,7 @@ const moreNav = [
   { name: "Quranic Stories", href: "/stories", icon: Scroll, description: "Stories of the prophets" },
   { name: "Kids Learning", href: "/kids", icon: Baby, description: "Playful Quran learning for children" },
   { name: "Hadith", href: "/hadith", icon: BookOpen, description: "Authentic hadith collections" },
+  { name: "AI Assistant", href: "/assistant", icon: Sparkles, description: "Ask questions about the Quran and Hadith" },
   { name: "Fiqh & Laws", href: "/fiqh", icon: BookKey, description: "Islamic rulings and guidance" },
   { name: "Books", href: "/books", icon: Library, description: "Islamic library" },
   { name: "Learning Paths", href: "/paths", icon: GraduationCap, description: "Guided study journeys" },
@@ -91,6 +92,7 @@ const pageIconMap: Record<string, React.ReactNode> = {
   history: <History className="h-5 w-5 text-white" />,
   goals: <Target className="h-5 w-5 text-white" />,
   reminders: <Sparkles className="h-5 w-5 text-white" />,
+  assistant: <Sparkles className="h-5 w-5 text-white" />,
 };
 
 export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopNavProps) {
