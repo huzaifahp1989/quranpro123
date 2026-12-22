@@ -33,6 +33,7 @@ import ReadingGoals from "@/pages/ReadingGoals";
 import ReadingHistory from "@/pages/ReadingHistory";
 import Reminders from "@/pages/Reminders";
 import { BottomNav } from "@/components/BottomNav";
+import { PwaBanner } from "@/components/PwaBanner";
 
 function Router() {
   return (
@@ -75,6 +76,8 @@ function App() {
         <I18nProvider>
           <TooltipProvider>
             <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-background font-sans antialiased">
+              {/* Offline / install strips sit above the scroll area so they never cover content */}
+              <PwaBanner />
               {/* Scroll area with a floating nav button that sits above the docked player */}
               <div className="relative min-h-0 flex-1">
                 <div className="scrollbar-thin h-full overflow-y-auto overscroll-contain">

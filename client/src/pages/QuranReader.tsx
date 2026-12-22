@@ -29,6 +29,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { SurahSelector } from "@/components/SurahSelector";
 import { VerseDisplay } from "@/components/VerseDisplay";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { OfflineSaveButton } from "@/components/OfflineSaveButton";
 import { TafseerPanel } from "@/components/TafseerPanel";
 import { VoiceRecognitionButton } from "@/components/VoiceRecognitionButton";
 import { TopNav } from "@/components/TopNav";
@@ -389,6 +390,14 @@ export default function QuranReader() {
   const totalVerses = verses?.length || 0;
   const progressPercent = totalVerses > 0 ? Math.min(100, Math.round((currentVerse / totalVerses) * 100)) : 0;
   const quranCompletion = Math.min(100, Math.round((totalAyahs / TOTAL_QURAN_AYAHS) * 100));
+
+  // Everything the "save for offline" button should store for what is on screen.
+  const offlineAudioUrls = useMemo(
+    () => (isSurahReciter ? [audioUrl] : (verses ?? []).map((verse) => verse.ayah.audio ?? null)),
+    [isSurahReciter, audioUrl, verses]
+  );
+  const offlineLabel =
+    mode === "juz" ? `Juz ${selectedJuz}` : `Surah ${currentSurah?.englishName ?? selectedSurah}`;
 
   const scrollToVerse = (number: number) => {
     setTimeout(() => {
@@ -1097,6 +1106,12 @@ export default function QuranReader() {
               >
                 <ChevronsUp className="h-4 w-4" />
               </Button>
+
+              <OfflineSaveButton
+                audioUrls={offlineAudioUrls}
+                label={offlineLabel}
+                className="h-11 w-11 shrink-0 rounded-full"
+              />
 
               <Button
                 variant="ghost"
