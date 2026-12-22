@@ -1,14 +1,14 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import axios from "axios";
-import { storage } from "./storage";
+import { storage } from "./storage.js";
 import { 
   insertBookmarkSchema,
   insertRecitationAttemptSchema,
   insertUserProgressSchema,
   insertQuizResultSchema,
   insertDailyChallengeSchema
-} from "../shared/schema";
+} from "../shared/schema.js";
 import { randomUUID } from "crypto";
 
 const ALQURAN_CLOUD_API = "http://api.alquran.cloud/v1";

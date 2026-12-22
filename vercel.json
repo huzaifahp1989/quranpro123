@@ -5,6 +5,10 @@
   "outputDirectory": "dist/public",
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
+    {
       "source": "/quran-audio/:path*",
       "destination": "https://cdn.islamic.network/quran/audio/:path*"
     },

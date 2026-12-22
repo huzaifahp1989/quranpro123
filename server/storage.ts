@@ -32,8 +32,8 @@ import {
   type InsertQuizResult,
   type DailyChallenge,
   type InsertDailyChallenge
-} from "../shared/schema";
-import { db } from "./db";
+} from "../shared/schema.js";
+import { db } from "./db.js";
 import { eq, and, desc } from "drizzle-orm";
 
 export interface IStorage {

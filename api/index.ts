@@ -1,5 +1,5 @@
 import express, { type Request, type Response, type NextFunction } from "express";
-import { registerRoutes } from "../server/routes";
+import { registerRoutes } from "../server/routes.js";
 
 // Timestamped logger so function invocations are readable in Vercel runtime logs.
 function log(message: string) {
@@ -47,8 +47,14 @@ async function buildApp(): Promise<express.Express> {
 }
 
 /**
- * Vercel serverless entry. The catch-all route maps every `/api/*` request to
- * this single function, which runs the whole Express API.
+ * Vercel serverless entry.
+ *
+ * Outside Next.js, Vercel compiles `api/[...slug].ts` to a single-segment
+ * route, so nested paths like `/api/search/topics` never reach the function.
+ * Instead we expose one function at `/api` and let a `vercel.json` rewrite
+ * (`/api/(.*)` -> `/api`) forward every API path here. Vercel preserves the
+ * original request URL, so the Express router (which registers full `/api/...`
+ * paths) matches as it does in development.
  */
 export default async function handler(req: any, res: any) {
   if (!appPromise) {
