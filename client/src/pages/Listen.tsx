@@ -247,15 +247,20 @@ export default function Listen() {
   const currentVerseData = verses?.[currentVerse - 1];
   const activeReciter = findReciter(catalog, reciter);
   const isSurahReciter = isSurahReciterId(reciter) || activeReciter?.source === "surah";
-  const audioUrl = isSurahReciter
-    ? buildSurahAudioUrl(activeReciter, surahNumber)
-    : currentVerseData?.audio ?? null;
-  const currentReciter = activeReciter;
-  const isFavouriteReciter = favourites.some((f) => f.identifier === reciter);
 
   // Ayah start offsets so a tapped ayah plays exactly inside a whole-surah track.
   const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
   const timedReciterNames = useTimedReciterNames();
+
+  // The dataset's offsets are only valid for its own audio file (often a
+  // different recording than the mp3quran track), so tracked reciters stream
+  // that file — otherwise the seek lands on the wrong ayah.
+  const datasetSurahAudioUrl = isSurahReciter ? reciterTimings.audioUrlFor(surahNumber) : null;
+  const audioUrl = isSurahReciter
+    ? datasetSurahAudioUrl ?? buildSurahAudioUrl(activeReciter, surahNumber)
+    : currentVerseData?.audio ?? null;
+  const currentReciter = activeReciter;
+  const isFavouriteReciter = favourites.some((f) => f.identifier === reciter);
 
   // Keep the URL in sync so a listened surah is shareable / bookmarkable.
   useEffect(() => {

@@ -8,6 +8,12 @@ import { useQuery } from "@tanstack/react-query";
 // "quran-ayah-timestamps" dataset (CC BY 4.0): we match our reciter to the
 // dataset by normalised name, then read each surah's `ayah_start_ms`. Reciters
 // the dataset does not cover simply fall back to playing the surah from the start.
+//
+// IMPORTANT: `ayah_start_ms` is only valid for the dataset's *own* audio file
+// (`audio_url`), which is often a different recording/host than the track the
+// mp3quran catalogue serves for the same reciter (their durations differ by
+// minutes). Seeking the mp3quran file with these offsets lands on the wrong
+// ayah — so tracked reciters must stream the dataset's file (see `audioUrlFor`).
 
 const DATASET_CDN = "https://cdn.jsdelivr.net/gh/wsyedr/quran-ayah-timestamps@main/";
 const INDEX_URL = `${DATASET_CDN}data/reciters.json`;
@@ -24,6 +30,8 @@ interface DatasetSurah {
   surah: number;
   first_ayah: number;
   ayah_start_ms: number[];
+  /** The dataset's own audio file these offsets were measured against. */
+  audio_url?: string;
 }
 
 interface DatasetReciterFile {
@@ -80,6 +88,13 @@ export interface AyahSeekTarget {
 export interface ReciterTimings {
   /** Start offset (ms) of an ayah inside its surah track, or null if unknown. */
   startMsFor: (surahNumber: number, ayahInSurah: number) => number | null;
+  /**
+   * The dataset's own audio file for a surah. Its offsets are only valid against
+   * this file, which may differ from the mp3quran catalogue's track, so tracked
+   * reciters must stream it to seek exactly. Null when the dataset lacks the
+   * surah (fall back to the catalogue track and play from the start).
+   */
+  audioUrlFor: (surahNumber: number) => string | null;
   isLoading: boolean;
   /** True once the dataset has timings for this reciter. */
   isTracked: boolean;
@@ -87,6 +102,7 @@ export interface ReciterTimings {
 
 const UNTRACKED: ReciterTimings = {
   startMsFor: () => null,
+  audioUrlFor: () => null,
   isLoading: false,
   isTracked: false,
 };
@@ -185,6 +201,7 @@ export function useReciterTimings(
         const ms = surah.ayah_start_ms[index];
         return typeof ms === "number" ? ms : null;
       },
+      audioUrlFor: (surahNumber: number) => surahMap?.get(surahNumber)?.audio_url ?? null,
     };
   }, [enabled, timingsQuery.data, timingsQuery.isLoading, indexQuery.isLoading]);
 }

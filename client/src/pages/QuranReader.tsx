@@ -304,7 +304,13 @@ export default function QuranReader() {
   const currentSurah = surahs?.find((s) => s.number === selectedSurah);
   const currentVerseData = verses?.[currentVerse - 1];
   const surahAudioUrl = buildSurahAudioUrl(activeReciter, selectedSurah);
-  const audioUrl = isSurahReciter ? surahAudioUrl : currentVerseData?.ayah?.audio || null;
+  // The dataset's offsets are only valid for its own audio file (often a
+  // different recording than the mp3quran track), so tracked reciters stream
+  // that file — otherwise the seek lands on the wrong ayah.
+  const datasetSurahAudioUrl = isSurahReciter ? reciterTimings.audioUrlFor(selectedSurah) : null;
+  const audioUrl = isSurahReciter
+    ? datasetSurahAudioUrl ?? surahAudioUrl
+    : currentVerseData?.ayah?.audio || null;
   const totalVerses = verses?.length || 0;
   const progressPercent = totalVerses > 0 ? Math.min(100, Math.round((currentVerse / totalVerses) * 100)) : 0;
   const quranCompletion = Math.min(100, Math.round((totalAyahs / TOTAL_QURAN_AYAHS) * 100));
