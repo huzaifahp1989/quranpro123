@@ -45,6 +45,7 @@ import {
   toggleFavouriteReciter,
   type FavouriteReciter,
 } from "@/lib/audio-prefs";
+import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
@@ -198,6 +199,8 @@ export default function Listen() {
   const [recent, setRecent] = useState(() => readRecentlyPlayed());
   const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
   const seekKeyRef = useRef(0);
+  // Remember which untimed reciter we've already told the user about.
+  const untimedWarnedRef = useRef<string | null>(null);
 
   const { data: surahs } = useQuery<Surah[]>({
     queryKey: ["surahs"],
@@ -289,9 +292,16 @@ export default function Listen() {
     // Whole-surah reciters serve one track per surah, so seek to the tapped
     // ayah's offset (falls back to the start of the surah when untimed).
     if (isSurahReciter) {
-      const ms = reciterTimings.startMsFor(surahNumber, verseIndex + 1) ?? 0;
+      const ms = reciterTimings.startMsFor(surahNumber, verseIndex + 1);
+      if (ms == null && !reciterTimings.isLoading && untimedWarnedRef.current !== reciter) {
+        untimedWarnedRef.current = reciter;
+        toast({
+          title: "Playing from the start of the surah",
+          description: `${activeReciter?.name ?? "This reciter"} has no per-ayah timings. Pick a reciter tagged "Ayah" to jump to an exact ayah.`,
+        });
+      }
       seekKeyRef.current += 1;
-      setSeekTarget({ ms, key: seekKeyRef.current });
+      setSeekTarget({ ms: ms ?? 0, key: seekKeyRef.current });
     }
     setIsPlayerVisible(true);
     setShouldAutoPlay(true);

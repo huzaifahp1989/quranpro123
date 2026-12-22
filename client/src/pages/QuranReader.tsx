@@ -45,6 +45,7 @@ import { useSettings, readerBgClass } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
 import { useNotes } from "@/hooks/use-notes";
 import { addRecentlyPlayed } from "@/lib/audio-prefs";
+import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 const TOTAL_QURAN_AYAHS = 6236;
@@ -105,6 +106,8 @@ export default function QuranReader() {
   const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
   const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
   const seekKeyRef = useRef(0);
+  // Remember which untimed reciter we've already told the user about.
+  const untimedWarnedRef = useRef<string | null>(null);
 
   // Exact boundaries of the selected Juz (start/end surah:ayah).
   const juzInfo = mode === "juz" ? allJuz[selectedJuz - 1] : undefined;
@@ -529,9 +532,18 @@ export default function QuranReader() {
     const verse = verses?.[position - 1];
     const surahNo = verse?.ayah.surah?.number ?? selectedSurah;
     const ayahNo = verse?.ayah.numberInSurah ?? position;
-    const ms = reciterTimings.startMsFor(surahNo, ayahNo) ?? 0;
+    const ms = reciterTimings.startMsFor(surahNo, ayahNo);
+    // This reciter publishes no per-ayah timings, so the tap can only start the
+    // surah from the beginning — say so once instead of silently playing on.
+    if (ms == null && !reciterTimings.isLoading && untimedWarnedRef.current !== selectedReciter) {
+      untimedWarnedRef.current = selectedReciter;
+      toast({
+        title: "Playing from the start of the surah",
+        description: `${activeReciter?.name ?? "This reciter"} has no per-ayah timings. Pick a reciter tagged "Ayah" to jump to an exact ayah.`,
+      });
+    }
     seekKeyRef.current += 1;
-    setSeekTarget({ ms, key: seekKeyRef.current });
+    setSeekTarget({ ms: ms ?? 0, key: seekKeyRef.current });
   };
 
   const handleVerseClick = (position: number) => {
