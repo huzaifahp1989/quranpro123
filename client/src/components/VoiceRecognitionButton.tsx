@@ -149,10 +149,41 @@ function extractNumbersFromWords(text: string): number[] {
 function findSurahByNameInTranscript(surahs: Surah[] | undefined, text: string): number | null {
   if (!surahs) return null;
   const nt = normalizeArabic(text);
+  if (!nt) return null;
   for (const s of surahs) {
     const ns = normalizeArabic(s.name || '');
-    if (ns && nt.includes(ns)) {
-      return s.number;
+    if (!ns) continue;
+    // AlQuran Cloud prefixes every name with the word "Surah" (سورة), which
+    // people rarely say aloud, so also compare against the core name.
+    const core = ns.replace(/^سوره\s+/, '');
+    if (ns.length >= 3 && nt.includes(ns)) return s.number;
+    if (core.length >= 3 && nt.includes(core)) return s.number;
+  }
+  return null;
+}
+
+function normalizeLatinName(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(surah|sura|surat|chapter|the)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findSurahByEnglishName(surahs: Surah[] | undefined, text: string): number | null {
+  if (!surahs) return null;
+  const nt = normalizeLatinName(text);
+  if (nt.length < 3) return null;
+  for (const s of surahs) {
+    const candidates = [s.englishName, s.englishNameTranslation]
+      .map((n) => normalizeLatinName(n || ''))
+      .filter((n) => n.length >= 3);
+    for (const c of candidates) {
+      if (nt.includes(c)) return s.number;
+      // Tolerate spelling differences like "Fatiha" vs "Fatihah".
+      if (nt.length >= 4 && c.includes(nt)) return s.number;
     }
   }
   return null;
@@ -286,7 +317,9 @@ export function VoiceRecognitionButton({
     // Fast path: explicit surah reference (number or name).
     let numbers = extractNumbers(t);
     if (numbers.length === 0) numbers = extractNumbersFromWords(t);
-    const surahFromName = findSurahByNameInTranscript(surahs, containsArabic(t) ? t : transliterateBasic(t));
+    const surahFromName =
+      findSurahByNameInTranscript(surahs, containsArabic(t) ? t : transliterateBasic(t)) ??
+      (containsArabic(t) ? null : findSurahByEnglishName(surahs, t));
 
     if (surahFromName || numbers.length > 0) {
       const firstNum = numbers[0];

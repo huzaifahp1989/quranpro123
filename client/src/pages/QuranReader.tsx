@@ -1110,7 +1110,7 @@ export default function QuranReader() {
                 <ChevronUp className="h-4 w-4" />
               </Button>
 
-              <div className="hidden xl:block">
+              <div className="hidden lg:block">
                 <VoiceRecognitionButton
                   verses={verses}
                   surahs={surahs}
@@ -1349,7 +1349,7 @@ export default function QuranReader() {
 
       {/* Mobile voice navigation */}
       {verses && (
-        <div className="fixed bottom-36 right-4 z-40 md:hidden">
+        <div className="fixed bottom-36 right-4 z-40 lg:hidden">
           <VoiceRecognitionButton
             verses={verses}
             surahs={surahs}

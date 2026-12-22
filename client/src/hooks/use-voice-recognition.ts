@@ -106,7 +106,24 @@ export function useVoiceRecognition(lang: string = "ar-SA", options?: { autoRest
     }
 
     setRecognition(recognitionInstance);
-  }, [lang]);
+    // Created once; the selected language is applied by the effect below so a
+    // language switch updates the live session instead of replacing it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Apply the chosen language to the recognizer. If a session is already
+  // running, restart it so the change (e.g. switching to English) takes effect.
+  useEffect(() => {
+    if (!recognition) return;
+    recognition.lang = lang || "ar-SA";
+    if (shouldContinueRef.current) {
+      try { recognition.stop(); } catch {}
+      setTimeout(() => {
+        if (shouldContinueRef.current) { try { recognition.start(); } catch {} }
+      }, 250);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recognition, lang]);
 
   const requestPermission = useCallback(async () => {
     setPermissionRequested(true);
