@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { findReciter, useReciterCatalog } from "@/lib/reciters";
+import { type AyahSeekTarget } from "@/lib/ayah-timings";
 import { toast } from "@/hooks/use-toast";
 import { readContinuousPlay, readFavouriteReciters, toggleFavouriteReciter, writeContinuousPlay } from "@/lib/audio-prefs";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,9 @@ interface AudioPlayerProps {
   surahName?: string;
   /** "ayah" (default) shows ayah counters; "surah" is for whole-surah reciters. */
   mode?: "ayah" | "surah";
+  /** Jump to this offset (ms) once the track is seekable — used so a tapped ayah
+   * plays exactly from its position inside a whole-surah track. */
+  seekTarget?: AyahSeekTarget | null;
 }
 
 export function AudioPlayer({
@@ -74,6 +78,7 @@ export function AudioPlayer({
   onMinimizeToggle,
   surahName,
   mode = "ayah",
+  seekTarget,
   visible = true,
 }: AudioPlayerProps & { visible?: boolean }) {
   const { catalog } = useReciterCatalog();
@@ -89,6 +94,12 @@ export function AudioPlayer({
   const audioRef = useRef<HTMLAudioElement>(null);
   const fallbackCandidatesRef = useRef<string[]>([]);
   const fallbackIndexRef = useRef<number>(0);
+  /** Offset (ms) still waiting for the track to become seekable. */
+  const pendingSeekMsRef = useRef<number | null>(null);
+  /** The seek target key already applied, so a stale request isn't re-applied. */
+  const appliedSeekKeyRef = useRef<number | null>(null);
+  /** Last audio URL actually loaded, so re-renders don't restart the track. */
+  const loadedUrlRef = useRef<string | null>(null);
 
   // Sync internal playing state with external state from parent
   useEffect(() => {
@@ -115,25 +126,67 @@ export function AudioPlayer({
   }, [externalIsPlaying, isPlaying, onPlayingChange]);
 
   useEffect(() => {
-    if (audioRef.current && audioUrl) {
-      fallbackCandidatesRef.current = buildFallbackCandidates(audioUrl);
-      fallbackIndexRef.current = 0;
-      audioRef.current.preload = "auto";
-      audioRef.current.src = fallbackCandidatesRef.current[0] || audioUrl;
-      audioRef.current.load();
-      const audio = audioRef.current;
-      const handleReady = () => {
-        if (isPlaying || shouldAutoPlay) {
-          audio.play().catch(() => {
-            setIsPlaying(false);
-            onPlayingChange?.(false);
-          });
-        }
-      };
-      audio.addEventListener("canplaythrough", handleReady, { once: true });
-    }
+    const audio = audioRef.current;
+    if (!audio || !audioUrl) return;
+    // Only (re)load when the source actually changes; otherwise re-renders would
+    // restart the track and discard an ayah seek that is already in progress.
+    if (loadedUrlRef.current === audioUrl) return;
+    loadedUrlRef.current = audioUrl;
+    fallbackCandidatesRef.current = buildFallbackCandidates(audioUrl);
+    fallbackIndexRef.current = 0;
+    audio.preload = "auto";
+    audio.src = fallbackCandidatesRef.current[0] || audioUrl;
+    audio.load();
+
+    // Honour an ayah seek that was requested before this track finished loading.
+    const applyPendingSeek = () => {
+      if (pendingSeekMsRef.current == null) return;
+      try {
+        audio.currentTime = pendingSeekMsRef.current / 1000;
+        setCurrentTime(audio.currentTime);
+      } catch {}
+      pendingSeekMsRef.current = null;
+    };
+    const handleReady = () => {
+      applyPendingSeek();
+      if (isPlaying || shouldAutoPlay) {
+        audio.play().catch(() => {
+          setIsPlaying(false);
+          onPlayingChange?.(false);
+        });
+      }
+    };
+    audio.addEventListener("loadedmetadata", applyPendingSeek, { once: true });
+    audio.addEventListener("canplaythrough", handleReady, { once: true });
+    return () => {
+      audio.removeEventListener("loadedmetadata", applyPendingSeek);
+      audio.removeEventListener("canplaythrough", handleReady);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioUrl, shouldAutoPlay]);
+
+  // Exact ayah seek for whole-surah reciters: jump to the tapped ayah's offset as
+  // soon as the track is seekable, or queue it until the incoming track loads.
+  useEffect(() => {
+    if (!seekTarget) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (appliedSeekKeyRef.current === seekTarget.key) return;
+    const apply = () => {
+      appliedSeekKeyRef.current = seekTarget.key;
+      try {
+        audio.currentTime = seekTarget.ms / 1000;
+        setCurrentTime(audio.currentTime);
+      } catch {}
+    };
+    if (audio.src && audio.readyState >= 1) {
+      apply();
+      return;
+    }
+    audio.addEventListener("loadedmetadata", apply, { once: true });
+    return () => audio.removeEventListener("loadedmetadata", apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seekTarget, audioUrl]);
 
   function buildFallbackCandidates(url: string | null): string[] {
     if (!url) return [];

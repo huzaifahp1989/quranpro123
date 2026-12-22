@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -37,6 +37,7 @@ import {
   isSurahReciterId,
   buildSurahAudioUrl,
 } from "@/lib/reciters";
+import { useReciterTimings, type AyahSeekTarget } from "@/lib/ayah-timings";
 import {
   addRecentlyPlayed,
   readFavouriteReciters,
@@ -195,6 +196,8 @@ export default function Listen() {
     readFavouriteReciters()
   );
   const [recent, setRecent] = useState(() => readRecentlyPlayed());
+  const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
+  const seekKeyRef = useRef(0);
 
   const { data: surahs } = useQuery<Surah[]>({
     queryKey: ["surahs"],
@@ -247,6 +250,9 @@ export default function Listen() {
   const currentReciter = activeReciter;
   const isFavouriteReciter = favourites.some((f) => f.identifier === reciter);
 
+  // Ayah start offsets so a tapped ayah plays exactly inside a whole-surah track.
+  const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
+
   // Keep the URL in sync so a listened surah is shareable / bookmarkable.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -272,14 +278,21 @@ export default function Listen() {
   const selectSurah = (n: number) => {
     setSurahNumber(n);
     setCurrentVerse(1);
+    setSeekTarget(null);
     setIsPlaying(false);
     setShouldAutoPlay(false);
     setIsPlayerVisible(false);
   };
 
   const startPlaybackFrom = (verseIndex: number) => {
-    // Whole-surah reciters play the entire surah, so per-ayah seeking isn't possible.
-    setCurrentVerse(isSurahReciter ? 1 : verseIndex + 1);
+    setCurrentVerse(verseIndex + 1);
+    // Whole-surah reciters serve one track per surah, so seek to the tapped
+    // ayah's offset (falls back to the start of the surah when untimed).
+    if (isSurahReciter) {
+      const ms = reciterTimings.startMsFor(surahNumber, verseIndex + 1) ?? 0;
+      seekKeyRef.current += 1;
+      setSeekTarget({ ms, key: seekKeyRef.current });
+    }
     setIsPlayerVisible(true);
     setShouldAutoPlay(true);
     setIsPlaying(true);
@@ -302,6 +315,7 @@ export default function Listen() {
 
   const handleReciterChange = (value: string) => {
     setReciter(value);
+    setSeekTarget(null);
     setIsPlaying(false);
     setShouldAutoPlay(false);
     // Keep the player slim; the user can expand it from the chevron.
@@ -626,6 +640,7 @@ export default function Listen() {
           selectedReciter={reciter}
           onReciterChange={handleReciterChange}
           isLoading={isLoading || (isSurahReciter && isCatalogLoading)}
+          seekTarget={isSurahReciter ? seekTarget : null}
           onPlayingChange={setIsPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isPlaying}

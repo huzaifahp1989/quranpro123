@@ -39,6 +39,7 @@ import {
   isSurahReciterId,
   buildSurahAudioUrl,
 } from "@/lib/reciters";
+import { useReciterTimings, type AyahSeekTarget } from "@/lib/ayah-timings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettings, readerBgClass } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
@@ -99,6 +100,11 @@ export default function QuranReader() {
   const { catalog, isLoading: isCatalogLoading } = useReciterCatalog();
   const activeReciter = findReciter(catalog, selectedReciter);
   const isSurahReciter = isSurahReciterId(selectedReciter) || activeReciter?.source === "surah";
+
+  // Ayah start offsets so a tapped ayah plays exactly inside a whole-surah track.
+  const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
+  const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
+  const seekKeyRef = useRef(0);
 
   // Exact boundaries of the selected Juz (start/end surah:ayah).
   const juzInfo = mode === "juz" ? allJuz[selectedJuz - 1] : undefined;
@@ -340,6 +346,7 @@ export default function QuranReader() {
     setSelectedSurah(surahNumber);
     setCurrentVerse(1);
     setSelectedVerseForTafseer(null);
+    setSeekTarget(null);
     setIsAudioPlaying(false);
     setShouldAutoPlay(false);
     setIsPlayerVisible(false);
@@ -355,6 +362,7 @@ export default function QuranReader() {
       setSelectedSurah(juz.startSurah);
       setCurrentVerse(1);
       setSelectedVerseForTafseer(null);
+      setSeekTarget(null);
       setIsAudioPlaying(true);
       setShouldAutoPlay(true);
       setIsPlayerVisible(true);
@@ -367,6 +375,7 @@ export default function QuranReader() {
   const handleReciterChange = (value: string) => {
     setSelectedReciter(value);
     syncUrl({ reciter: value });
+    setSeekTarget(null);
     setIsAudioPlaying(false);
     setShouldAutoPlay(false);
     // Keep the player as the slim bar; the user can expand it from the chevron.
@@ -512,9 +521,23 @@ export default function QuranReader() {
     return verse?.ayah.numberInSurah ?? position;
   };
 
+  // For whole-surah reciters, translate a tapped verse into an offset inside its
+  // surah track so playback starts exactly at that ayah (falls back to the start
+  // of the surah when the reciter has no published timings).
+  const requestAyahSeek = (position: number) => {
+    if (!isSurahReciter) return;
+    const verse = verses?.[position - 1];
+    const surahNo = verse?.ayah.surah?.number ?? selectedSurah;
+    const ayahNo = verse?.ayah.numberInSurah ?? position;
+    const ms = reciterTimings.startMsFor(surahNo, ayahNo) ?? 0;
+    seekKeyRef.current += 1;
+    setSeekTarget({ ms, key: seekKeyRef.current });
+  };
+
   const handleVerseClick = (position: number) => {
     const ayahNo = resolveVerseContext(position);
     setSelectedVerseForTafseer(ayahNo);
+    requestAyahSeek(position);
     if (position !== currentVerse) setIsAudioPlaying(false);
     setCurrentVerse(position);
     setShouldAutoPlay(true);
@@ -526,6 +549,7 @@ export default function QuranReader() {
 
   const handlePlayVerseClick = (position: number) => {
     resolveVerseContext(position);
+    requestAyahSeek(position);
     if (position !== currentVerse) setIsAudioPlaying(false);
     setCurrentVerse(position);
     setShouldAutoPlay(true);
@@ -1183,6 +1207,7 @@ export default function QuranReader() {
           selectedReciter={selectedReciter}
           onReciterChange={handleReciterChange}
           isLoading={isVersesLoading || (isSurahReciter && isCatalogLoading)}
+          seekTarget={isSurahReciter ? seekTarget : null}
           onPlayingChange={setIsAudioPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isAudioPlaying}

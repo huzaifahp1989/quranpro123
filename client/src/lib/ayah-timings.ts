@@ -1,0 +1,133 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+// Ayah start-time lookup for whole-surah reciters.
+//
+// The mp3quran catalogue serves one MP3 per *surah*, so to play a single tapped
+// ayah exactly we need its offset inside that track. Offsets come from the open
+// "quran-ayah-timestamps" dataset (CC BY 4.0): we match our reciter to the
+// dataset by normalised name, then read each surah's `ayah_start_ms`. Reciters
+// the dataset does not cover simply fall back to playing the surah from the start.
+
+const DATASET_CDN = "https://cdn.jsdelivr.net/gh/wsyedr/quran-ayah-timestamps@main/";
+const INDEX_URL = `${DATASET_CDN}data/reciters.json`;
+const ONE_DAY = 1000 * 60 * 60 * 24;
+
+export const AYAH_TIMINGS_INDEX_KEY = ["ayah-timings", "index"] as const;
+
+interface DatasetIndexEntry {
+  id: string;
+  name: string;
+}
+
+interface DatasetSurah {
+  surah: number;
+  first_ayah: number;
+  ayah_start_ms: number[];
+}
+
+interface DatasetReciterFile {
+  surahs?: DatasetSurah[];
+}
+
+/** Lowercase + drop everything but a–z0–9 so names match across both sources. */
+function normalizeName(name: string | undefined | null): string {
+  return (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** A pending "jump to this offset" request for the player. */
+export interface AyahSeekTarget {
+  /** Start offset of the ayah inside its surah track, in milliseconds. */
+  ms: number;
+  /** Monotonic id so the player re-seeks even when the offset is unchanged. */
+  key: number;
+}
+
+export interface ReciterTimings {
+  /** Start offset (ms) of an ayah inside its surah track, or null if unknown. */
+  startMsFor: (surahNumber: number, ayahInSurah: number) => number | null;
+  isLoading: boolean;
+  /** True once the dataset has timings for this reciter. */
+  isTracked: boolean;
+}
+
+const UNTRACKED: ReciterTimings = {
+  startMsFor: () => null,
+  isLoading: false,
+  isTracked: false,
+};
+
+/**
+ * Resolves ayah start offsets for a reciter by matching its name against the
+ * timestamps dataset. Disable for per-ayah reciters (their files are already a
+ * single ayah, so no seeking is required).
+ */
+export function useReciterTimings(
+  reciterName: string | undefined | null,
+  enabled: boolean
+): ReciterTimings {
+  const indexQuery = useQuery<Map<string, string>>({
+    queryKey: AYAH_TIMINGS_INDEX_KEY,
+    staleTime: ONE_DAY,
+    gcTime: ONE_DAY,
+    enabled,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(INDEX_URL);
+      if (!res.ok) throw new Error("Failed to load ayah timing index");
+      const json = await res.json();
+      const list: DatasetIndexEntry[] = Array.isArray(json?.reciters)
+        ? json.reciters
+        : Array.isArray(json)
+          ? json
+          : [];
+      const map = new Map<string, string>();
+      for (const entry of list) {
+        const key = normalizeName(entry?.name);
+        if (key && entry?.id && !map.has(key)) map.set(key, entry.id);
+      }
+      return map;
+    },
+  });
+
+  const datasetId = useMemo(() => {
+    if (!enabled || !indexQuery.data) return null;
+    return indexQuery.data.get(normalizeName(reciterName)) ?? null;
+  }, [enabled, indexQuery.data, reciterName]);
+
+  const timingsQuery = useQuery<Map<number, DatasetSurah>>({
+    queryKey: ["ayah-timings", "reciter", datasetId],
+    staleTime: ONE_DAY,
+    gcTime: ONE_DAY,
+    enabled: enabled && !!datasetId,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(`${DATASET_CDN}data/reciters/${datasetId}.json`);
+      if (!res.ok) throw new Error("Failed to load ayah timings");
+      const json: DatasetReciterFile = await res.json();
+      const map = new Map<number, DatasetSurah>();
+      for (const surah of json?.surahs ?? []) {
+        if (surah && typeof surah.surah === "number" && Array.isArray(surah.ayah_start_ms)) {
+          map.set(surah.surah, surah);
+        }
+      }
+      return map;
+    },
+  });
+
+  return useMemo(() => {
+    if (!enabled) return UNTRACKED;
+    const surahMap = timingsQuery.data;
+    return {
+      isLoading: indexQuery.isLoading || timingsQuery.isLoading,
+      isTracked: !!surahMap,
+      startMsFor: (surahNumber: number, ayahInSurah: number) => {
+        const surah = surahMap?.get(surahNumber);
+        if (!surah) return null;
+        const index = ayahInSurah - (surah.first_ayah ?? 1);
+        const ms = surah.ayah_start_ms[index];
+        return typeof ms === "number" ? ms : null;
+      },
+    };
+  }, [enabled, timingsQuery.data, timingsQuery.isLoading, indexQuery.isLoading]);
+}
