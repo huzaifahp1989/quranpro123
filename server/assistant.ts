@@ -20,6 +20,14 @@ const sdk = new IslamicContentSdk();
 
 const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
 const HADITH_LANGUAGE = "en";
+const ARTICLE_LANGUAGE = "en";
+
+// Bayan al-Islam (byenah.com) and Risalat al-Haramain (risala.prh.gov.sa) are
+// Arabic-first sites. Their APIs take the *site* language in the path but do not
+// filter content by language, so results are filtered to English in code, and
+// these tools honestly return nothing when no English content matches.
+const BAYAN_SITE_URL = "https://byenah.com";
+const RISALA_SITE_URL = "https://risala.prh.gov.sa";
 
 const DEFAULT_MODEL = "gpt-4o-mini";
 const MAX_HISTORY = 12;
@@ -45,7 +53,7 @@ function resolveModel(): string {
 // ---------------------------------------------------------------------------
 
 interface Citation {
-  type: "quran" | "hadith";
+  type: "quran" | "hadith" | "article";
   label: string;
   href: string;
 }
@@ -209,6 +217,103 @@ async function getHadith(id: string): Promise<ToolOutcome> {
 }
 
 // ---------------------------------------------------------------------------
+// Articles (Bayan al-Islam / Risalat al-Haramain)
+// ---------------------------------------------------------------------------
+
+function contentKind(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  const name = (value as any)?.name;
+  return typeof name === "string" ? name : undefined;
+}
+
+function articleTerms(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 2);
+}
+
+function toArticle(source: string, x: any) {
+  return {
+    id: String(x?.id ?? ""),
+    title: String(x?.name ?? "").trim(),
+    type: contentKind(x?.content_type),
+    description: String(x?.description ?? "").trim(),
+    source,
+  };
+}
+
+async function searchBayanArticles(query: string, limit = 6): Promise<ToolOutcome> {
+  const [searchRaw, recentRaw] = await Promise.all([
+    sdk.bayanAlIslam.nameSearch(query, ARTICLE_LANGUAGE).catch(() => null),
+    sdk.bayanAlIslam
+      .recentContents({ lang: ARTICLE_LANGUAGE, init: true, language: ARTICLE_LANGUAGE })
+      .catch(() => null),
+  ]);
+  const collect = (raw: any): any[] => (Array.isArray(raw) ? raw : raw?.data ?? []);
+  const english = [...collect(searchRaw), ...collect(recentRaw)].filter(
+    (x) => x?.language_abr === ARTICLE_LANGUAGE
+  );
+
+  const byId = new Map<string, any>();
+  for (const x of english) {
+    const id = String(x?.id ?? "");
+    if (id && !byId.has(id)) byId.set(id, x);
+  }
+
+  const terms = articleTerms(query);
+  const scored = Array.from(byId.values())
+    .map((x) => {
+      const hay = `${x.name ?? ""} ${x.description ?? ""}`.toLowerCase();
+      const score = terms.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+      return { x, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const matched = scored.filter((s) => s.score > 0);
+  const results = (matched.length ? matched : scored)
+    .slice(0, limit)
+    .map(({ x }) => toArticle("Bayan al-Islam", x));
+
+  return {
+    content: { query, results },
+    citations: results.map((r) => ({ type: "article", label: `Bayan al-Islam: ${r.title}`, href: BAYAN_SITE_URL })),
+  };
+}
+
+async function searchRisalaArticles(query: string, limit = 6): Promise<ToolOutcome> {
+  const raw: any = await sdk.risalatAlHaramain.contents.getContents({
+    language: ARTICLE_LANGUAGE,
+    lang: ARTICLE_LANGUAGE,
+  });
+  const items: any[] = Array.isArray(raw) ? raw : raw?.data ?? [];
+  const english = items.filter((x) => x?.language_abr === ARTICLE_LANGUAGE);
+
+  const terms = articleTerms(query);
+  const scored = english
+    .map((x) => {
+      const hay = `${x.name ?? ""} ${x.description ?? ""}`.toLowerCase();
+      const score = terms.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+      return { x, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const matched = scored.filter((s) => s.score > 0);
+  const results = (matched.length ? matched : scored)
+    .slice(0, limit)
+    .map(({ x }) => toArticle("Risalat al-Haramain", x));
+
+  return {
+    content: { query, results },
+    citations: results.map((r) => ({
+      type: "article",
+      label: `Risalat al-Haramain: ${r.title}`,
+      href: RISALA_SITE_URL,
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Tool schemas exposed to the model
 // ---------------------------------------------------------------------------
 
@@ -318,6 +423,40 @@ const TOOLS: ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "search_bayan_articles",
+      description:
+        "Search Bayan al-Islam (byenah.com) for English articles, books and materials that explain Islam, for further reading on a topic. Returns titles and short descriptions only.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Topic or keyword, e.g. 'prayer', 'patience', 'monotheism'." },
+          limit: { type: "integer", description: "Maximum number of results (default 6)." },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "search_risala_articles",
+      description:
+        "Search Risalat al-Haramain (risala.prh.gov.sa) for English publications such as books and articles on a topic. Returns titles and short descriptions only.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Topic or keyword, e.g. 'fasting', 'creed', 'manners'." },
+          limit: { type: "integer", description: "Maximum number of results (default 6)." },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 async function runTool(name: string, args: Record<string, any>): Promise<ToolOutcome> {
@@ -336,6 +475,10 @@ async function runTool(name: string, args: Record<string, any>): Promise<ToolOut
       return searchHadith(String(args.query ?? ""), Number(args.limit) || 6);
     case "get_hadith":
       return getHadith(String(args.id ?? ""));
+    case "search_bayan_articles":
+      return searchBayanArticles(String(args.query ?? ""), Number(args.limit) || 6);
+    case "search_risala_articles":
+      return searchRisalaArticles(String(args.query ?? ""), Number(args.limit) || 6);
     default:
       return { content: { error: `Unknown tool: ${name}` }, citations: [] };
   }
@@ -351,6 +494,7 @@ const SYSTEM_PROMPT = [
   "Rules:",
   "- Ground everything you say about the Quran or Hadith in tool results. Never invent ayah text, verse numbers, hadith text, or hadith numbers.",
   "- Call search_quran or get_ayah for Quran verses. Call list_quran_translations / get_ayah_translation for a specific translation edition. Call list_hadith_topics / search_hadith / get_hadith for hadith. Call the tools before answering questions about scripture, rulings, or prophetic traditions.",
+  "- When the user would benefit from further reading, you may call search_bayan_articles or search_risala_articles. These return English titles and short descriptions only, so present them as suggested reading, never as the source of a ruling, and only mention ones you actually received.",
   "- Quote the relevant translation briefly and cite references inline, e.g. (Quran 2:153) or (Hadith #5907).",
   "- If the tools return nothing relevant, say so honestly rather than guessing.",
   "- For rulings (fiqh), present the evidence from the Quran and Sunnah and remind the user to consult a qualified scholar for binding rulings.",

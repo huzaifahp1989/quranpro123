@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 
 interface Source {
-  type: "quran" | "hadith";
+  type: "quran" | "hadith" | "article";
   label: string;
   href: string;
 }
@@ -177,8 +177,8 @@ export default function Assistant() {
 
                     {m.role === "assistant" && m.sources && m.sources.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {m.sources.map((src) => (
-                          <Link key={`${src.type}-${src.label}`} href={src.href}>
+                        {m.sources.map((src) => {
+                          const chip = (
                             <Badge
                               variant="outline"
                               className="cursor-pointer gap-1 hover:bg-accent"
@@ -191,8 +191,22 @@ export default function Assistant() {
                               )}
                               {src.label}
                             </Badge>
-                          </Link>
-                        ))}
+                          );
+                          return src.href.startsWith("http") ? (
+                            <a
+                              key={`${src.type}-${src.label}`}
+                              href={src.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {chip}
+                            </a>
+                          ) : (
+                            <Link key={`${src.type}-${src.label}`} href={src.href}>
+                              {chip}
+                            </Link>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
