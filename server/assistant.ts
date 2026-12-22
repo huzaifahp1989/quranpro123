@@ -2,16 +2,23 @@ import type { Express } from "express";
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam, ChatCompletionTool } from "openai/resources/chat/completions";
 import axios from "axios";
+import { IslamicContentSdk } from "islamic-content-sdk";
 
 // AI Q&A assistant for the Quran reader.
 //
-// The model is given a small set of read-only "tools" that fetch real content
-// from the same public APIs the rest of the app uses (alquran.cloud, HadeethEnc,
-// QuranEnc). Content is always grounded in tool output so the assistant can cite
-// real verse and hadith references instead of inventing them.
+// Content tools are backed by the official Islamic Content SDK
+// (islamic-content-sdk), which wraps HadeethEnc (hadith) and QuranEnc
+// (translations + per-ayah audio) as a plain library — no MCP subprocess, so it
+// runs on Vercel serverless. Quran keyword search has no SDK equivalent, so
+// `search_quran` / `get_ayah` use the same alquran.cloud API the reader uses
+// (Arabic + English + Urdu, per ayah).
+//
+// The model is only ever asked to answer from tool output, so replies cite real
+// verse and hadith references instead of inventing them.
+
+const sdk = new IslamicContentSdk();
 
 const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
-const HADEETHENC_API = "https://hadeethenc.com/api/v1";
 const HADITH_LANGUAGE = "en";
 
 const DEFAULT_MODEL = "gpt-4o-mini";
@@ -103,11 +110,38 @@ async function getAyah(surah: number, ayah: number): Promise<ToolOutcome> {
   };
 }
 
+async function listQuranTranslations(language?: string): Promise<ToolOutcome> {
+  const raw: any = await sdk.quranenc.translationList(language ? { language } : {});
+  const list: any[] = Array.isArray(raw) ? raw : raw?.translations ?? [];
+  const translations = list.map((t) => ({
+    key: t.key,
+    language: t.language_iso_code,
+    title: t.title,
+    hasAudio: Boolean(t.audio_path),
+  }));
+  return { content: { translations }, citations: [] };
+}
+
+async function getAyahTranslation(translationKey: string, surah: number, ayah: number): Promise<ToolOutcome> {
+  const raw: any = await sdk.quranenc.translationAya(translationKey, surah, ayah);
+  const row = Array.isArray(raw?.result) ? raw.result[0] : raw?.result ?? raw;
+  return {
+    content: {
+      translationKey,
+      surah,
+      ayah,
+      arabic: row?.arabic_text,
+      translation: row?.translation,
+      footnotes: row?.footnotes,
+    },
+    citations: [quranCitation(surah, ayah)],
+  };
+}
+
 async function listHadithTopics(): Promise<ToolOutcome> {
-  const { data } = await axios.get(`${HADEETHENC_API}/categories/roots/?language=${HADITH_LANGUAGE}`, {
-    timeout: 15000,
-  });
-  const topics = (data ?? []).map((c: any) => ({
+  const raw: any = await sdk.hadeethenc.rootCategories(HADITH_LANGUAGE);
+  const roots: any[] = Array.isArray(raw) ? raw : raw?.data ?? [];
+  const topics = roots.map((c) => ({
     id: String(c.id),
     title: c.title,
     count: Number(c.hadeeths_count) || 0,
@@ -116,10 +150,8 @@ async function listHadithTopics(): Promise<ToolOutcome> {
 }
 
 async function searchHadith(query: string, limit = 6): Promise<ToolOutcome> {
-  const { data } = await axios.get(`${HADEETHENC_API}/categories/list/?language=${HADITH_LANGUAGE}`, {
-    timeout: 15000,
-  });
-  const categories: any[] = data ?? [];
+  const rawCategories: any = await sdk.hadeethenc.categories(HADITH_LANGUAGE);
+  const categories: any[] = Array.isArray(rawCategories) ? rawCategories : rawCategories?.data ?? [];
   const terms = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -138,11 +170,14 @@ async function searchHadith(query: string, limit = 6): Promise<ToolOutcome> {
   const citations: Citation[] = [];
   for (const { c } of scored.slice(0, 3)) {
     try {
-      const { data: listData } = await axios.get(
-        `${HADEETHENC_API}/hadeeths/list/?language=${HADITH_LANGUAGE}&category_id=${c.id}&page=1&per_page=5`,
-        { timeout: 15000 }
-      );
-      for (const h of listData?.data ?? []) {
+      const rawList: any = await sdk.hadeethenc.hadithsList({
+        language: HADITH_LANGUAGE,
+        categoryId: Number(c.id),
+        page: 1,
+        perPage: 5,
+      });
+      const items: any[] = Array.isArray(rawList) ? rawList : rawList?.data ?? [];
+      for (const h of items) {
         results.push({ id: String(h.id), title: h.title, category: String(c.title) });
         citations.push({ type: "hadith", label: `Hadith #${h.id}`, href: "/hadith" });
         if (results.length >= limit) break;
@@ -156,23 +191,20 @@ async function searchHadith(query: string, limit = 6): Promise<ToolOutcome> {
 }
 
 async function getHadith(id: string): Promise<ToolOutcome> {
-  const { data } = await axios.get(
-    `${HADEETHENC_API}/hadeeths/one/?id=${encodeURIComponent(id)}&language=${HADITH_LANGUAGE}`,
-    { timeout: 15000 }
-  );
+  const data: any = await sdk.hadeethenc.hadithDetails({ id: Number(id), language: HADITH_LANGUAGE });
   return {
     content: {
-      id: String(data.id),
-      title: data.title,
-      arabic: data.hadeeth_ar,
-      translation: data.hadeeth,
-      grade: data.grade,
-      attribution: data.attribution,
-      explanation: data.explanation,
-      hints: data.hints ?? [],
-      categories: data.categories ?? [],
+      id: String(data?.id ?? id),
+      title: data?.title,
+      arabic: data?.hadeeth_ar,
+      translation: data?.hadeeth,
+      grade: data?.grade,
+      attribution: data?.attribution,
+      explanation: data?.explanation,
+      hints: data?.hints ?? [],
+      categories: data?.categories ?? [],
     },
-    citations: [{ type: "hadith", label: `Hadith #${data.id}`, href: "/hadith" }],
+    citations: [{ type: "hadith", label: `Hadith #${data?.id ?? id}`, href: "/hadith" }],
   };
 }
 
@@ -211,6 +243,39 @@ const TOOLS: ChatCompletionTool[] = [
           ayah: { type: "integer", description: "Ayah number within the surah." },
         },
         required: ["surah", "ayah"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_quran_translations",
+      description:
+        "List the available Quran translation editions (QuranEnc) and their keys/languages. Use a key with get_ayah_translation.",
+      parameters: {
+        type: "object",
+        properties: {
+          language: { type: "string", description: "Optional language code to filter by, e.g. 'en', 'fr', 'ur'." },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_ayah_translation",
+      description:
+        "Fetch a single ayah in a specific QuranEnc translation edition (other than the default English/Urdu). Call list_quran_translations first to get a valid translationKey.",
+      parameters: {
+        type: "object",
+        properties: {
+          translationKey: { type: "string", description: "QuranEnc translation key, e.g. 'english_rwwad'." },
+          surah: { type: "integer", description: "Surah number (1-114)." },
+          ayah: { type: "integer", description: "Ayah number within the surah." },
+        },
+        required: ["translationKey", "surah", "ayah"],
         additionalProperties: false,
       },
     },
@@ -261,6 +326,10 @@ async function runTool(name: string, args: Record<string, any>): Promise<ToolOut
       return searchQuran(String(args.query ?? ""), Number(args.limit) || 8);
     case "get_ayah":
       return getAyah(Number(args.surah), Number(args.ayah));
+    case "list_quran_translations":
+      return listQuranTranslations(args.language ? String(args.language) : undefined);
+    case "get_ayah_translation":
+      return getAyahTranslation(String(args.translationKey ?? ""), Number(args.surah), Number(args.ayah));
     case "list_hadith_topics":
       return listHadithTopics();
     case "search_hadith":
@@ -281,7 +350,7 @@ const SYSTEM_PROMPT = [
   "",
   "Rules:",
   "- Ground everything you say about the Quran or Hadith in tool results. Never invent ayah text, verse numbers, hadith text, or hadith numbers.",
-  "- Call search_quran or get_ayah for Quran verses. Call list_hadith_topics / search_hadith / get_hadith for hadith. Call the tools before answering questions about scripture, rulings, or prophetic traditions.",
+  "- Call search_quran or get_ayah for Quran verses. Call list_quran_translations / get_ayah_translation for a specific translation edition. Call list_hadith_topics / search_hadith / get_hadith for hadith. Call the tools before answering questions about scripture, rulings, or prophetic traditions.",
   "- Quote the relevant translation briefly and cite references inline, e.g. (Quran 2:153) or (Hadith #5907).",
   "- If the tools return nothing relevant, say so honestly rather than guessing.",
   "- For rulings (fiqh), present the evidence from the Quran and Sunnah and remind the user to consult a qualified scholar for binding rulings.",
