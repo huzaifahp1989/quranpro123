@@ -238,7 +238,7 @@ export default function AllSurahs() {
                         "rounded-full px-2.5 py-1",
                         surah.revelation === "Meccan"
                           ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
-                          : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "bg-blue-500/10 text-blue-700 dark:text-blue-300"
                       )}
                     >
                       {surah.revelation}

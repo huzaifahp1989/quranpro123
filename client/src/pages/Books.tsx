@@ -304,7 +304,7 @@ export default function Books() {
               <div className="flex gap-2 items-center">
                 <Button size="sm" onClick={handleUpload} disabled={isUploading} className="gap-2">{isUploading ? 'Uploading…' : 'Upload'}</Button>
                 {uploadError && <span className="text-xs text-destructive">{uploadError}</span>}
-                {uploadSuccess && <span className="text-xs text-green-600">{uploadSuccess}</span>}
+                {uploadSuccess && <span className="text-xs text-blue-600">{uploadSuccess}</span>}
               </div>
               <p className="text-2xs text-muted-foreground">Note: PDFs are saved locally (IndexedDB) and visible only on this device.</p>
             </CardContent>

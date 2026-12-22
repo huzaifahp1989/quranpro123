@@ -110,7 +110,7 @@ export default function Translations() {
 
       <section className="page-shell py-10 sm:py-12">
         <div className="animate-fade-up text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-gradient shadow-card ring-1 ring-gold/40">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient shadow-card ring-1 ring-gold/40">
             <Languages className="h-7 w-7 text-white" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -125,7 +125,7 @@ export default function Translations() {
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Editions</p>
-            <p className="mt-1 font-display text-3xl font-bold text-gradient-emerald">
+            <p className="mt-1 font-display text-3xl font-bold text-gradient-brand">
               {editions ? editions.length : "—"}
             </p>
           </div>

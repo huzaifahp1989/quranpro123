@@ -319,7 +319,7 @@ export function KidsRecitation({ userId = DEMO_USER_ID }: KidsRecitationProps) {
   // Helper to get word color based on analysis and Tajweed
   const getWordColor = (index: number) => {
     const status = wordStatuses.find(s => s.index === index)?.status;
-    if (status === 'ok') return 'text-green-600';
+    if (status === 'ok') return 'text-blue-600';
     if (status === 'omission') return 'text-red-500 opacity-50'; // Missed words
     if (status === 'pronunciation') return 'text-orange-500'; // Bad pronunciation
     if (status === 'sequence') return 'text-yellow-600'; // Wrong order
@@ -466,9 +466,9 @@ export function KidsRecitation({ userId = DEMO_USER_ID }: KidsRecitationProps) {
 
       {/* Feedback Section */}
       {(feedback || lastScore !== null) && (
-        <Card className={`border-l-4 ${lastScore && lastScore >= 70 ? 'border-l-green-500' : 'border-l-orange-500'}`}>
+        <Card className={`border-l-4 ${lastScore && lastScore >= 70 ? 'border-l-blue-500' : 'border-l-orange-500'}`}>
           <CardContent className="p-6 flex items-center gap-4">
-            <div className={`p-3 rounded-full ${lastScore && lastScore >= 70 ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
+            <div className={`p-3 rounded-full ${lastScore && lastScore >= 70 ? 'bg-blue-100 text-blue-600' : 'bg-orange-100 text-orange-600'}`}>
               {lastScore && lastScore >= 90 ? <Award className="w-8 h-8" /> : 
                lastScore && lastScore >= 70 ? <CheckCircle2 className="w-8 h-8" /> : 
                <AlertTriangle className="w-8 h-8" />}

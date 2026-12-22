@@ -32,7 +32,7 @@ export function BottomNav() {
         aria-label="Open navigation menu"
         aria-haspopup="menu"
         data-testid="btn-floating-nav"
-        className="absolute bottom-4 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-gradient text-white shadow-card ring-1 ring-primary/30 transition-transform hover:scale-105 active:scale-95 lg:hidden"
+        className="absolute bottom-4 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-gradient text-white shadow-card ring-1 ring-primary/30 transition-transform hover:scale-105 active:scale-95 lg:hidden"
       >
         <LayoutGrid className="h-6 w-6" />
       </button>

@@ -1088,9 +1088,9 @@ export default function MemoQuran() {
                                   : tj[i] === 'qalqalah'
                                     ? 'ring-2 ring-blue-500'
                                     : tj[i] === 'madd_hamzah'
-                                      ? 'ring-2 ring-green-600'
+                                      ? 'ring-2 ring-indigo-600'
                                       : tj[i] === 'madd'
-                                        ? 'ring-2 ring-green-500'
+                                        ? 'ring-2 ring-indigo-500'
                                         : tj[i] === 'ikhfa_shafawi'
                                           ? 'ring-2 ring-orange-700'
                                           : tj[i] === 'idgham_shafawi'
@@ -1114,8 +1114,8 @@ export default function MemoQuran() {
                             <div className="flex items-center justify-between"><span>Idgham (No Ghunnah)</span><span className="inline-block w-4 h-4 ring-2 ring-purple-700 rounded"></span></div>
                             <div className="flex items-center justify-between"><span>Izhar</span><span className="inline-block w-4 h-4 ring-2 ring-sky-500 rounded"></span></div>
                             <div className="flex items-center justify-between"><span>Qalqalah</span><span className="inline-block w-4 h-4 ring-2 ring-blue-500 rounded"></span></div>
-                            <div className="flex items-center justify-between"><span>Madd</span><span className="inline-block w-4 h-4 ring-2 ring-green-500 rounded"></span></div>
-                            <div className="flex items-center justify-between"><span>Madd (Hamzah)</span><span className="inline-block w-4 h-4 ring-2 ring-green-600 rounded"></span></div>
+                            <div className="flex items-center justify-between"><span>Madd</span><span className="inline-block w-4 h-4 ring-2 ring-indigo-500 rounded"></span></div>
+                            <div className="flex items-center justify-between"><span>Madd (Hamzah)</span><span className="inline-block w-4 h-4 ring-2 ring-indigo-600 rounded"></span></div>
                             <div className="flex items-center justify-between"><span>Ikhfa Shafawi</span><span className="inline-block w-4 h-4 ring-2 ring-orange-700 rounded"></span></div>
                             <div className="flex items-center justify-between"><span>Idgham Shafawi</span><span className="inline-block w-4 h-4 ring-2 ring-purple-400 rounded"></span></div>
                           </div>
@@ -1222,7 +1222,7 @@ export default function MemoQuran() {
                   <CardContent className="space-y-3 pt-4">
                     {feedback && (
                       <div className={`p-3 rounded-md text-center font-bold animate-in fade-in slide-in-from-top-2 ${
-                        feedback.includes("Excellent") ? "bg-green-100 text-green-800 border border-green-200" :
+                        feedback.includes("Excellent") ? "bg-indigo-100 text-indigo-800 border border-indigo-200" :
                         feedback.includes("Good") ? "bg-blue-100 text-blue-800 border border-blue-200" :
                         "bg-orange-100 text-orange-800 border border-orange-200"
                       }`}>

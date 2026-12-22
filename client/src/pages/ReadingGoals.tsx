@@ -57,7 +57,7 @@ export default function ReadingGoals() {
 
       <section className="page-shell py-10 sm:py-12">
         <div className="animate-fade-up text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-gradient shadow-card ring-1 ring-gold/40">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient shadow-card ring-1 ring-gold/40">
             <Target className="h-7 w-7 text-white" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -72,7 +72,7 @@ export default function ReadingGoals() {
         <div className="mt-8 rounded-3xl border border-border bg-card p-5 shadow-card sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-gradient text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-gradient text-white">
                 <Target className="h-5 w-5" />
               </span>
               <div>
@@ -119,7 +119,7 @@ export default function ReadingGoals() {
             {last14Days.map((day) => (
               <div key={day.key} className="flex flex-1 flex-col items-center gap-1.5">
                 <div
-                  className="w-full rounded-t-md bg-emerald-gradient transition-all duration-300"
+                  className="w-full rounded-t-md bg-brand-gradient transition-all duration-300"
                   style={{ height: `${Math.max(4, (day.count / maxDay) * 100)}%`, opacity: day.count ? 1 : 0.15 }}
                   title={`${day.count} ayahs`}
                 />
@@ -155,7 +155,7 @@ export default function ReadingGoals() {
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/read">
-            <span className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-emerald-gradient px-6 py-3 text-sm font-semibold text-white shadow-card transition-transform active:scale-[0.98]">
+            <span className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-gradient px-6 py-3 text-sm font-semibold text-white shadow-card transition-transform active:scale-[0.98]">
               <BookOpen className="h-4 w-4" /> Continue reading
             </span>
           </Link>

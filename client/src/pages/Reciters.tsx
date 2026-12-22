@@ -62,7 +62,7 @@ function ReciterCard({ reciter, isFavourite, onToggle }: ReciterCardProps) {
 
       <Link href={`/listen?reciter=${reciter.identifier}`}>
         <div className="flex cursor-pointer items-center gap-3 p-4 pr-14">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-gradient font-display font-bold text-white">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-display font-bold text-white">
             {initialsFor(reciter.name)}
           </span>
           <div className="min-w-0">
@@ -167,7 +167,7 @@ export default function Reciters() {
                   className={cn(
                     "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
                     active
-                      ? "border-transparent bg-emerald-gradient text-white"
+                      ? "border-transparent bg-brand-gradient text-white"
                       : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground"
                   )}
                 >

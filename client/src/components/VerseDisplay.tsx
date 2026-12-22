@@ -121,7 +121,7 @@ export function VerseDisplay({
     >
       {/* Highlight side accent */}
       {isHighlighted && (
-        <span className="absolute inset-y-6 left-0 w-1 rounded-full bg-emerald-gradient" aria-hidden />
+        <span className="absolute inset-y-6 left-0 w-1 rounded-full bg-brand-gradient" aria-hidden />
       )}
 
       <div className="mb-3 flex items-center justify-between gap-3">

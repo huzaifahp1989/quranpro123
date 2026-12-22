@@ -77,7 +77,7 @@ export default function ReadingHistory() {
 
       <section className="page-shell py-10 sm:py-12">
         <div className="animate-fade-up text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-gradient shadow-card ring-1 ring-gold/40">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient shadow-card ring-1 ring-gold/40">
             <History className="h-7 w-7 text-white" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -92,7 +92,7 @@ export default function ReadingHistory() {
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Total ayahs read</p>
-            <p className="mt-1 font-display text-3xl font-bold text-gradient-emerald">
+            <p className="mt-1 font-display text-3xl font-bold text-gradient-brand">
               {totalAyahs.toLocaleString()}
             </p>
           </div>
@@ -108,7 +108,7 @@ export default function ReadingHistory() {
 
         {/* Continue reading */}
         {lastRead && (
-          <div className="mt-6 rounded-3xl border border-gold/25 bg-emerald-gradient p-5 text-white shadow-lift islamic-pattern sm:p-7">
+          <div className="mt-6 rounded-3xl border border-gold/25 bg-brand-gradient p-5 text-white shadow-lift islamic-pattern sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30">
@@ -123,7 +123,7 @@ export default function ReadingHistory() {
                 </div>
               </div>
               <Link href={`/read?surah=${lastRead.surah}&ayah=${lastRead.ayah}`}>
-                <span className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-emerald-900 shadow-card transition-transform active:scale-[0.98]">
+                <span className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-blue-900 shadow-card transition-transform active:scale-[0.98]">
                   Resume <ChevronRight className="h-4 w-4" />
                 </span>
               </Link>
@@ -144,7 +144,7 @@ export default function ReadingHistory() {
               No reading recorded yet. Open the reader and the ayahs you read will appear here.
             </p>
             <Link href="/read">
-              <span className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
+              <span className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full bg-brand-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
                 Start reading
               </span>
             </Link>
@@ -163,7 +163,7 @@ export default function ReadingHistory() {
                   <p className="text-sm font-semibold">{day.label}</p>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div
-                      className="h-full rounded-full bg-emerald-gradient"
+                      className="h-full rounded-full bg-brand-gradient"
                       style={{ width: `${Math.max(6, (day.count / maxDay) * 100)}%` }}
                     />
                   </div>
@@ -197,7 +197,7 @@ export default function ReadingHistory() {
               Nothing played yet. Listen to a surah and it will show up here.
             </p>
             <Link href="/listen">
-              <span className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
+              <span className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-full bg-brand-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
                 Open the audio library
               </span>
             </Link>
@@ -207,7 +207,7 @@ export default function ReadingHistory() {
             {recentRecitations.map((item) => (
               <Link key={`${item.surah}-${item.reciter}`} href={`/listen?surah=${item.surah}`}>
                 <div className="group flex h-full cursor-pointer items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-gradient font-display text-sm font-bold text-white">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gradient font-display text-sm font-bold text-white">
                     {item.surah}
                   </span>
                   <div className="min-w-0 flex-1">

@@ -455,7 +455,7 @@ export function EnhancedQaidah() {
                       <p className="text-xs text-muted-foreground capitalize">{lesson.level}</p>
                     </div>
                     {completedLessons.has(lesson.id) && (
-                      <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-green-500 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 shrink-0 mt-0.5" />
                     )}
                   </div>
                 </Card>
@@ -717,7 +717,7 @@ export function EnhancedQaidah() {
                   <p className="text-sm font-medium mb-2">Meaning:</p>
                   <p className="text-sm leading-relaxed">{selectedDifficultWord.meaning}</p>
                 </div>
-                <div className="bg-green-500/5 p-4 rounded-lg">
+                <div className="bg-blue-500/5 p-4 rounded-lg">
                   <p className="text-sm font-medium mb-2">Example:</p>
                   <p className="text-sm leading-relaxed">{selectedDifficultWord.example}</p>
                 </div>

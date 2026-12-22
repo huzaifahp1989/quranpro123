@@ -290,9 +290,9 @@ export function KidsActivities({ userId = 1, onTabChange }: KidsActivitiesProps)
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div 
               onClick={() => toggleTask('learnDua')}
-              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.learnDua ? "bg-green-100 border-green-200 text-green-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
+              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.learnDua ? "bg-blue-100 border-blue-200 text-blue-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
             >
-              {challengeTasks.learnDua ? <CheckCircle2 className="w-5 h-5 text-green-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
+              {challengeTasks.learnDua ? <CheckCircle2 className="w-5 h-5 text-blue-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
               <span className="font-semibold text-sm">Learn a Dua</span>
             </div>
             <div 
@@ -300,16 +300,16 @@ export function KidsActivities({ userId = 1, onTabChange }: KidsActivitiesProps)
                 toggleTask('readAyah');
                 onTabChange?.('quran');
               }}
-              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.readAyah ? "bg-green-100 border-green-200 text-green-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
+              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.readAyah ? "bg-blue-100 border-blue-200 text-blue-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
             >
-              {challengeTasks.readAyah ? <CheckCircle2 className="w-5 h-5 text-green-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
+              {challengeTasks.readAyah ? <CheckCircle2 className="w-5 h-5 text-blue-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
               <span className="font-semibold text-sm">Read an Ayah</span>
             </div>
             <div 
               onClick={() => setActiveActivity("quiz")}
-              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.answerQuestion ? "bg-green-100 border-green-200 text-green-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
+              className={`p-3 rounded-lg border flex items-center gap-3 cursor-pointer transition-colors ${challengeTasks.answerQuestion ? "bg-blue-100 border-blue-200 text-blue-800" : "bg-white border-violet-200 text-muted-foreground hover:bg-violet-50"}`}
             >
-              {challengeTasks.answerQuestion ? <CheckCircle2 className="w-5 h-5 text-green-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
+              {challengeTasks.answerQuestion ? <CheckCircle2 className="w-5 h-5 text-blue-600" /> : <Circle className="w-5 h-5 text-violet-300" />}
               <span className="font-semibold text-sm">Answer Quiz</span>
             </div>
           </div>
@@ -356,7 +356,7 @@ export function KidsActivities({ userId = 1, onTabChange }: KidsActivitiesProps)
                       </select>
                       {showResults && (
                         matchingAnswers[pair.id] === pair.id ? (
-                          <CheckCircle2 className="w-5 h-5 text-green-500 shrink-0" />
+                          <CheckCircle2 className="w-5 h-5 text-blue-500 shrink-0" />
                         ) : (
                           <XCircle className="w-5 h-5 text-red-500 shrink-0" />
                         )
@@ -433,7 +433,7 @@ export function KidsActivities({ userId = 1, onTabChange }: KidsActivitiesProps)
                               ? 'bg-primary/20 border-primary'
                               : 'hover:bg-muted/50'
                             }
-                            ${showResults && idx === q.correct ? 'bg-green-500/20 border-green-500' : ''}
+                            ${showResults && idx === q.correct ? 'bg-blue-500/20 border-blue-500' : ''}
                             ${showResults && quizAnswers[q.id] === idx && idx !== q.correct ? 'bg-red-500/20 border-red-500' : ''}
                           `}
                           data-testid={`quiz-option-${q.id}-${idx}`}

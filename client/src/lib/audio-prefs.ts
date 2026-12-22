@@ -14,6 +14,7 @@ export interface FavouriteReciter {
 
 const RECENT_KEY = "recentlyPlayed";
 const FAVOURITES_KEY = "favouriteReciters";
+const CONTINUOUS_KEY = "continuousPlay";
 const RECENT_LIMIT = 12;
 
 function safeParse<T>(raw: string | null): T | null {
@@ -67,4 +68,19 @@ export function toggleFavouriteReciter(identifier: string): boolean {
     localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next));
   } catch {}
   return !exists;
+}
+
+// Continuous play keeps recitation advancing to the next ayah on its own.
+// Defaults to on so playback never stops between ayat unless the user opts out.
+export function readContinuousPlay(): boolean {
+  if (typeof localStorage === "undefined") return true;
+  const raw = localStorage.getItem(CONTINUOUS_KEY);
+  return raw === null ? true : raw === "true";
+}
+
+export function writeContinuousPlay(on: boolean): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(CONTINUOUS_KEY, String(on));
+  } catch {}
 }

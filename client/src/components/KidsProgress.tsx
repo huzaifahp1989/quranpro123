@@ -77,16 +77,16 @@ export function KidsProgress({ userId = DEMO_USER_ID }: KidsProgressProps) {
       </Card>
 
       {/* Daily Challenge Summary */}
-      <Card className="bg-gradient-to-br from-green-100 to-emerald-100 border-none shadow-sm">
+      <Card className="bg-gradient-to-br from-blue-100 to-indigo-100 border-none shadow-sm">
         <CardContent className="p-6 flex items-center gap-4">
           <div className="p-3 bg-white/50 rounded-full">
-            <Target className="w-8 h-8 text-green-600" />
+            <Target className="w-8 h-8 text-blue-600" />
           </div>
           <div className="flex-1">
-            <p className="text-sm font-medium text-green-800">Daily Goals</p>
+            <p className="text-sm font-medium text-blue-800">Daily Goals</p>
             <div className="mt-2 h-2 bg-white/50 rounded-full overflow-hidden">
               <div 
-                className="h-full bg-green-500 rounded-full transition-all"
+                className="h-full bg-blue-500 rounded-full transition-all"
                 style={{ 
                   width: `${((Object.values(tasks).filter(Boolean).length) / 3) * 100}%` 
                 }}

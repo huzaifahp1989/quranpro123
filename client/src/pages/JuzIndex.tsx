@@ -19,7 +19,7 @@ export default function JuzIndex() {
 
       <section className="page-shell py-10 sm:py-12">
         <div className="animate-fade-up text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-gradient shadow-card ring-1 ring-gold/40">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient shadow-card ring-1 ring-gold/40">
             <Layers className="h-7 w-7 text-white" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -35,7 +35,7 @@ export default function JuzIndex() {
           {allJuz.map((juz) => (
             <Link key={juz.number} href={`/read?juz=${juz.number}`}>
               <div className="group flex h-full cursor-pointer items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-gradient font-display text-lg font-bold text-white shadow-card">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-gradient font-display text-lg font-bold text-white shadow-card">
                   {juz.number}
                 </span>
                 <div className="min-w-0 flex-1">

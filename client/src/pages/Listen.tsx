@@ -379,7 +379,7 @@ export default function Listen() {
       />
 
       {/* ---------------- Now playing hero ---------------- */}
-      <section className="relative isolate overflow-hidden bg-emerald-gradient text-white">
+      <section className="relative isolate overflow-hidden bg-brand-gradient text-white">
         <div className="islamic-pattern absolute inset-0 opacity-50" aria-hidden="true" />
         <div className="page-shell relative py-10 sm:py-12">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
@@ -515,7 +515,7 @@ export default function Listen() {
                       className={cn(
                         "flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
                         active
-                          ? "bg-emerald-gradient text-white"
+                          ? "bg-brand-gradient text-white"
                           : "bg-primary/10 text-primary hover:bg-primary/20"
                       )}
                     >

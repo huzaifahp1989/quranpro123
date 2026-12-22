@@ -75,7 +75,7 @@ export default function Bookmarks() {
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
             <p className="text-xs uppercase tracking-wide text-muted-foreground">Saved ayahs</p>
-            <p className="mt-1 font-display text-3xl font-bold text-gradient-emerald">
+            <p className="mt-1 font-display text-3xl font-bold text-gradient-brand">
               {bookmarks.length}
             </p>
           </div>
@@ -108,7 +108,7 @@ export default function Bookmarks() {
               Save ayahs while reading the Quran and they will appear here for quick access.
             </p>
             <Link href="/read">
-              <span className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-emerald-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
+              <span className="mt-6 inline-flex cursor-pointer items-center justify-center gap-2 rounded-md bg-brand-gradient px-6 py-2.5 text-sm font-medium text-white shadow-card">
                 Open the Quran reader
               </span>
             </Link>
@@ -123,7 +123,7 @@ export default function Bookmarks() {
                   className="flex flex-col rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:shadow-lift"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-gradient font-display text-sm font-bold text-white">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-display text-sm font-bold text-white">
                       {bookmark.surah}
                     </span>
                     <div className="min-w-0">
@@ -145,7 +145,7 @@ export default function Bookmarks() {
 
                   <div className="mt-4 flex items-center gap-2">
                     <Link href={`/read?surah=${bookmark.surah}&ayah=${bookmark.ayah}`}>
-                      <span className="inline-flex cursor-pointer items-center justify-center rounded-md bg-emerald-gradient px-4 py-2 text-sm font-medium text-white">
+                      <span className="inline-flex cursor-pointer items-center justify-center rounded-md bg-brand-gradient px-4 py-2 text-sm font-medium text-white">
                         Open
                       </span>
                     </Link>

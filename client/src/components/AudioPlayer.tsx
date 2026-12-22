@@ -9,6 +9,7 @@ import {
   VolumeX,
   Repeat,
   Repeat1,
+  Infinity as InfinityIcon,
   Heart,
   X,
   ChevronUp,
@@ -21,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { findReciter, useReciterCatalog } from "@/lib/reciters";
 import { toast } from "@/hooks/use-toast";
-import { readFavouriteReciters, toggleFavouriteReciter } from "@/lib/audio-prefs";
+import { readContinuousPlay, readFavouriteReciters, toggleFavouriteReciter, writeContinuousPlay } from "@/lib/audio-prefs";
 import { cn } from "@/lib/utils";
 
 type RepeatMode = "off" | "ayah" | "surah";
@@ -83,6 +84,7 @@ export function AudioPlayer({
   const [muted, setMuted] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>("off");
+  const [continuousPlay, setContinuousPlay] = useState<boolean>(() => readContinuousPlay());
   const [isFavorite, setIsFavorite] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const fallbackCandidatesRef = useRef<string[]>([]);
@@ -153,7 +155,9 @@ export function AudioPlayer({
       if (repeatMode === "ayah") {
         audio.currentTime = 0;
         audio.play();
-      } else if (repeatMode === "surah") {
+        return;
+      }
+      if (repeatMode === "surah") {
         if (currentVerse >= totalVerses) {
           if (onRepeatSurah) onRepeatSurah();
           else if (externalOnEnded) externalOnEnded();
@@ -163,11 +167,18 @@ export function AudioPlayer({
         } else {
           onNext();
         }
-      } else if (externalOnEnded) {
-        externalOnEnded();
-      } else {
-        setTimeout(() => onNext(), 300);
+        return;
       }
+      // Normal (no-repeat) play: keep advancing only when continuous play is on,
+      // otherwise stop at the end of the ayah (rewound, ready to replay).
+      if (!continuousPlay) {
+        audio.currentTime = 0;
+        setIsPlaying(false);
+        onPlayingChange?.(false);
+        return;
+      }
+      if (externalOnEnded) externalOnEnded();
+      else setTimeout(() => onNext(), 300);
     };
 
     const handleError = () => {
@@ -231,7 +242,7 @@ export function AudioPlayer({
       audio.removeEventListener("waiting", handleWaiting);
       audio.removeEventListener("stalled", handleStalled);
     };
-  }, [currentVerse, totalVerses, onNext, repeatMode, onRepeatSurah, onVerseChange, externalOnEnded, isPlaying, onPlayingChange]);
+  }, [currentVerse, totalVerses, onNext, repeatMode, continuousPlay, onRepeatSurah, onVerseChange, externalOnEnded, isPlaying, onPlayingChange]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = muted ? 0 : volume;
@@ -323,6 +334,14 @@ export function AudioPlayer({
     setRepeatMode((m) => (m === "off" ? "ayah" : m === "ayah" ? "surah" : "off"));
   };
 
+  const toggleContinuousPlay = () => {
+    setContinuousPlay((on) => {
+      const next = !on;
+      writeContinuousPlay(next);
+      return next;
+    });
+  };
+
   const handleToggleFavourite = () => {
     const nowFav = toggleFavouriteReciter(selectedReciter);
     setIsFavorite(nowFav);
@@ -361,12 +380,12 @@ export function AudioPlayer({
       {visible && minimized && (
         <div className="w-full border-t border-border glass shadow-[0_-8px_24px_-16px_rgba(0,0,0,0.35)]">
           <div className="h-1 w-full cursor-pointer bg-secondary" onClick={seekFromEvent} role="presentation">
-            <div className="h-full bg-emerald-gradient transition-all duration-100 ease-linear" style={{ width: `${progressPercent}%` }} />
+            <div className="h-full bg-brand-gradient transition-all duration-100 ease-linear" style={{ width: `${progressPercent}%` }} />
           </div>
           <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-3 py-2 sm:gap-3 sm:px-4">
             <Button
               size="icon"
-              className="h-11 w-11 shrink-0 rounded-full bg-emerald-gradient shadow-card"
+              className="h-11 w-11 shrink-0 rounded-full bg-brand-gradient shadow-card"
               onClick={togglePlayPause}
               disabled={!audioUrl || isLoading}
               aria-label={isPlaying ? "Pause" : "Play"}
@@ -407,7 +426,7 @@ export function AudioPlayer({
         <div className="w-full border-t border-border glass shadow-[0_-8px_24px_-16px_rgba(0,0,0,0.35)]">
           {/* Seek bar */}
           <div className="group h-1.5 w-full cursor-pointer bg-secondary" onClick={seekFromEvent} role="presentation">
-            <div className="relative h-full bg-emerald-gradient transition-all duration-100 ease-linear" style={{ width: `${progressPercent}%` }}>
+            <div className="relative h-full bg-brand-gradient transition-all duration-100 ease-linear" style={{ width: `${progressPercent}%` }}>
               <span className="absolute right-0 top-1/2 h-3 w-3 -translate-y-1/2 translate-x-1/2 rounded-full bg-primary opacity-0 shadow-sm transition-opacity group-hover:opacity-100" />
             </div>
           </div>
@@ -440,7 +459,7 @@ export function AudioPlayer({
             <div className="flex items-center gap-2 sm:gap-3 md:justify-between md:gap-4">
               {/* Now playing */}
               <div className="flex min-w-0 flex-1 items-center gap-2.5 md:w-1/4 md:flex-none">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-gradient text-white shadow-card md:h-11 md:w-11">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-card md:h-11 md:w-11">
                   <ListMusic className="h-4 w-4 md:h-5 md:w-5" />
                 </div>
                 <div className="min-w-0">
@@ -461,7 +480,7 @@ export function AudioPlayer({
                 </Button>
                 <Button
                   size="icon"
-                  className="h-12 w-12 rounded-full bg-emerald-gradient shadow-lift md:h-14 md:w-14"
+                  className="h-12 w-12 rounded-full bg-brand-gradient shadow-lift md:h-14 md:w-14"
                   onClick={togglePlayPause}
                   disabled={!audioUrl || isLoading}
                   aria-label={isPlaying ? "Pause" : "Play"}
@@ -483,6 +502,20 @@ export function AudioPlayer({
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
               <div className="flex min-w-0 items-center justify-end gap-1.5 md:gap-2">
+                <button
+                  onClick={toggleContinuousPlay}
+                  title={continuousPlay ? "Continuous play: on" : "Continuous play: off"}
+                  aria-label={continuousPlay ? "Turn off continuous play" : "Turn on continuous play"}
+                  aria-pressed={continuousPlay}
+                  className={cn(
+                    "flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium transition-colors md:h-9 md:px-2.5",
+                    continuousPlay ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-accent"
+                  )}
+                >
+                  <InfinityIcon className="h-4 w-4" />
+                  <span className="hidden lg:inline">Continuous</span>
+                </button>
+
                 <button
                   onClick={cycleRepeat}
                   title={repeatLabel}

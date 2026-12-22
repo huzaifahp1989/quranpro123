@@ -83,7 +83,6 @@ export default function QuranReader() {
   const [playerMinimized, setPlayerMinimized] = useState(true);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
   const [shouldAutoPlay, setShouldAutoPlay] = useState(false);
-  const [playMode, setPlayMode] = useState<"single" | "continuous">("continuous");
   const [pendingNavigation, setPendingNavigation] = useState<{ surah: number; ayah: number } | null>(null);
   const [bookmarkedVerses, setBookmarkedVerses] = useState<{ surah: number; ayah: number }[]>([]);
   const [memorizeMode, setMemorizeMode] = useState(false);
@@ -344,7 +343,6 @@ export default function QuranReader() {
     setIsAudioPlaying(false);
     setShouldAutoPlay(false);
     setIsPlayerVisible(false);
-    setPlayMode("continuous");
     // Once a surah is chosen, tuck the controls away so the ayat are visible.
     setControlsCollapsed(true);
     syncUrl({ surah: surahNumber, ayah: 1, juz: null });
@@ -360,7 +358,6 @@ export default function QuranReader() {
       setIsAudioPlaying(true);
       setShouldAutoPlay(true);
       setIsPlayerVisible(true);
-      setPlayMode("continuous");
       // Once a Juz is chosen, tuck the controls away so the ayat are visible.
       setControlsCollapsed(true);
       syncUrl({ juz: juzNumber, surah: juz.startSurah, ayah: 1 });
@@ -478,7 +475,6 @@ export default function QuranReader() {
   };
 
   const handleNextVerse = () => {
-    setPlayMode("continuous");
     if (mode === "juz") {
       if (verses && currentVerse < verses.length) {
         setCurrentVerse(currentVerse + 1);
@@ -502,7 +498,6 @@ export default function QuranReader() {
 
   const handleRepeatSurah = () => {
     setCurrentVerse(1);
-    setPlayMode("continuous");
     setShouldAutoPlay(true);
     setIsAudioPlaying(true);
     scrollToVerse(1);
@@ -526,7 +521,6 @@ export default function QuranReader() {
     setIsPlayerVisible(true);
     setPlayerMinimized(true);
     setIsAudioPlaying(true);
-    setPlayMode("single");
     scrollToPosition(position);
   };
 
@@ -538,7 +532,6 @@ export default function QuranReader() {
     setIsPlayerVisible(true);
     // Show the slim player bar so more ayat stay visible while listening.
     setPlayerMinimized(true);
-    setPlayMode("continuous");
     scrollToPosition(position);
   };
 
@@ -554,14 +547,6 @@ export default function QuranReader() {
     }, 100);
   };
 
-  const handleAudioEnded = () => {
-    if (playMode === "single") {
-      setIsAudioPlaying(false);
-    } else {
-      handleNextVerse();
-    }
-  };
-
   // Whole-surah reciters have a single track per surah, so next/previous move between surahs.
   // Inside a Juz they walk the Juz's surahs only, stopping at its exact end.
   const goToNextSurah = () => {
@@ -571,7 +556,6 @@ export default function QuranReader() {
         const next = juzSurahList[idx + 1];
         setSelectedSurah(next);
         setCurrentVerse(1);
-        setPlayMode("continuous");
         setShouldAutoPlay(true);
         setIsAudioPlaying(true);
         scrollToSurahStart(next);
@@ -586,7 +570,6 @@ export default function QuranReader() {
     }
     setSelectedSurah(selectedSurah + 1);
     setCurrentVerse(1);
-    setPlayMode("continuous");
     setShouldAutoPlay(true);
     setIsAudioPlaying(true);
     scrollToVerse(1);
@@ -599,7 +582,6 @@ export default function QuranReader() {
         const prev = juzSurahList[idx - 1];
         setSelectedSurah(prev);
         setCurrentVerse(1);
-        setPlayMode("continuous");
         setShouldAutoPlay(true);
         setIsAudioPlaying(true);
         scrollToSurahStart(prev);
@@ -609,7 +591,6 @@ export default function QuranReader() {
     if (selectedSurah <= 1) return;
     setSelectedSurah(selectedSurah - 1);
     setCurrentVerse(1);
-    setPlayMode("continuous");
     setShouldAutoPlay(true);
     setIsAudioPlaying(true);
     scrollToVerse(1);
@@ -642,7 +623,6 @@ export default function QuranReader() {
     setIsPlayerVisible(true);
     // Keep the player slim so the ayat remain the focus.
     setPlayerMinimized(true);
-    setPlayMode("continuous");
     setIsAudioPlaying(true);
   };
 
@@ -691,7 +671,7 @@ export default function QuranReader() {
                   aria-pressed={mode === "surah"}
                   className={cn(
                     "rounded-full px-3 py-1.5 text-sm font-semibold transition-colors sm:px-3.5",
-                    mode === "surah" ? "bg-emerald-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
+                    mode === "surah" ? "bg-brand-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   Surah
@@ -702,7 +682,7 @@ export default function QuranReader() {
                   aria-pressed={mode === "juz"}
                   className={cn(
                     "rounded-full px-3 py-1.5 text-sm font-semibold transition-colors sm:px-3.5",
-                    mode === "juz" ? "bg-emerald-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
+                    mode === "juz" ? "bg-brand-gradient text-white shadow-card" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   Juz
@@ -1039,7 +1019,7 @@ export default function QuranReader() {
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <Button
                   onClick={startSurahPlayback}
-                  className="gap-2 rounded-full bg-white px-6 text-emerald-900 shadow-lg hover:bg-white/90"
+                  className="gap-2 rounded-full bg-white px-6 text-blue-900 shadow-lg hover:bg-white/90"
                   size="lg"
                 >
                   <Play className="h-5 w-5 fill-current" />
@@ -1212,7 +1192,7 @@ export default function QuranReader() {
             setIsAudioPlaying(false);
             setPlayerMinimized(true);
           }}
-          onEnded={isSurahReciter ? goToNextSurah : handleAudioEnded}
+          onEnded={isSurahReciter ? goToNextSurah : handleNextVerse}
         />
       )}
 

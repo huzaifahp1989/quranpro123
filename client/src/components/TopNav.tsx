@@ -143,13 +143,13 @@ export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopN
           {/* Brand */}
           <Link href="/">
             <div className="flex shrink-0 cursor-pointer items-center gap-2.5">
-              <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-gradient shadow-card ring-1 ring-gold/40">
+              <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-brand-gradient shadow-card ring-1 ring-gold/40">
                 {pageIconMap[pageIcon ?? "quran"] ?? <BookOpen className="h-5 w-5 text-white" />}
                 <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-gold ring-2 ring-background" />
               </div>
               <div className="min-w-0">
                 <p className="font-display text-base font-bold leading-none tracking-tight">
-                  Quran <span className="text-gradient-emerald">Pro</span>
+                  Quran <span className="text-gradient-brand">Pro</span>
                 </p>
                 <p className="mt-1 max-w-[46vw] truncate text-[11px] leading-none text-muted-foreground sm:max-w-[240px]">
                   {tagline}

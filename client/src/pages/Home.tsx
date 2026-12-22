@@ -224,7 +224,7 @@ export default function Home() {
           aria-hidden="true"
         />
         <div
-          className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-emerald-400/20 blur-3xl"
+          className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-blue-400/20 blur-3xl"
           aria-hidden="true"
         />
 
@@ -355,7 +355,7 @@ export default function Home() {
                 <div className="mt-5 flex flex-wrap gap-3">
                   <LinkButton
                     href={`/read?surah=${lastRead.surah}&ayah=${lastRead.ayah}`}
-                    className="h-11 bg-emerald-gradient px-5 text-white shadow-card hover:opacity-95"
+                    className="h-11 bg-brand-gradient px-5 text-white shadow-card hover:opacity-95"
                   >
                     Resume reading
                     <ArrowRight className="h-4 w-4" />
@@ -380,7 +380,7 @@ export default function Home() {
                 <div className="mt-5">
                   <LinkButton
                     href="/read?surah=1&ayah=1"
-                    className="h-11 bg-emerald-gradient px-5 text-white shadow-card hover:opacity-95"
+                    className="h-11 bg-brand-gradient px-5 text-white shadow-card hover:opacity-95"
                   >
                     Start reading
                     <ArrowRight className="h-4 w-4" />
@@ -544,7 +544,7 @@ export default function Home() {
           {favouriteReciters.map((reciter) => (
             <Link key={reciter.identifier} href={`/listen?reciter=${reciter.identifier}`}>
               <div className="group flex h-full cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-gradient font-display text-sm font-bold text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-gradient font-display text-sm font-bold text-white">
                   {reciter.name
                     .split(" ")
                     .filter((p) => !p.startsWith("("))
@@ -570,7 +570,7 @@ export default function Home() {
         subtitle="Continuous recitation with a full-featured player."
       >
         <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="relative overflow-hidden rounded-3xl bg-emerald-gradient p-6 text-white shadow-lift sm:p-8">
+          <div className="relative overflow-hidden rounded-3xl bg-brand-gradient p-6 text-white shadow-lift sm:p-8">
             <div className="islamic-pattern absolute inset-0 opacity-50" aria-hidden="true" />
             <div className="relative">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium">

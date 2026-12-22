@@ -17,7 +17,7 @@ export interface AppSettings {
 }
 
 export const defaultSettings: AppSettings = {
-  theme: "light",
+  theme: "dark",
   readerBg: "default",
   arabicFontScale: 1,
   translationFontScale: 1,
@@ -97,7 +97,7 @@ export function readerBgClass(bg: ReaderBg): string {
     case "sepia":
       return "bg-[#f6ecd9] dark:bg-[#2a2318]";
     case "night":
-      return "bg-[#0b1220] text-slate-100 dark:bg-[#070b14]";
+      return "bg-[#0b1a3a] text-slate-100 dark:bg-[#070d1c]";
     default:
       return "bg-background";
   }
