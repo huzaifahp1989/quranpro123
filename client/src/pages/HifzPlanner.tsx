@@ -10,11 +10,23 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSettings } from "@/lib/settings";
-import { useHifz, REVIEW_INTERVALS } from "@/hooks/use-hifz";
+import { useHifz, REVIEW_INTERVALS, REVIEW_GRADES, computeNextSchedule, type ReviewGrade } from "@/hooks/use-hifz";
 import { useReadingLog, toDayKey } from "@/hooks/use-reading-log";
 import { Surah } from "@shared/schema";
 
 const API = "https://api.alquran.cloud/v1";
+
+// Recall grading buttons — "again" is deliberately red so a miss is obvious.
+const GRADE_META: Record<ReviewGrade, { label: string; className: string }> = {
+  again: { label: "Again", className: "border-destructive/50 text-destructive hover:bg-destructive/10" },
+  hard: { label: "Hard", className: "border-amber-500/50 text-amber-600 hover:bg-amber-500/10" },
+  good: { label: "Good", className: "border-primary/50 text-primary hover:bg-primary/10" },
+  easy: { label: "Easy", className: "border-emerald-500/50 text-emerald-600 hover:bg-emerald-500/10" },
+};
+
+function dueLabel(days: number): string {
+  return days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
+}
 
 export default function HifzPlanner() {
   const { settings, toggleTheme } = useSettings();
@@ -53,6 +65,7 @@ export default function HifzPlanner() {
   }, [maxAyah]);
 
   const practicePortion = hifz.portions.find((p) => p.id === practiceId) || null;
+  const practiceReview = practicePortion ? hifz.reviews[practicePortion.id] : undefined;
 
   const { data: practiceVerses, isLoading: practiceLoading } = useQuery({
     queryKey: ["hifz-practice", practicePortion?.surah],
@@ -92,6 +105,16 @@ export default function HifzPlanner() {
       startAyah: start,
       endAyah: end,
     });
+  };
+
+  // Grade the portion being reviewed. A miss ("again") keeps the session open so
+  // it can be retried immediately; anything else advances to the next due portion.
+  const handleGrade = (grade: ReviewGrade) => {
+    if (!practicePortion) return;
+    hifz.gradeReview(practicePortion.id, grade);
+    if (grade === "again") return;
+    const nextDue = hifz.dueReviews.find(({ portion }) => portion.id !== practicePortion.id);
+    setPracticeId(nextDue?.portion.id ?? null);
   };
 
   // Heatmap: last 70 days
@@ -185,21 +208,36 @@ export default function HifzPlanner() {
           <Card className="border-primary/40">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><CalendarClock className="w-5 h-5 text-primary" /> Reviews due</CardTitle>
-              <CardDescription>Spaced repetition — revise these today to strengthen your memory</CardDescription>
+              <CardDescription>Spaced repetition — revise these today, then grade how well you recalled each one</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               {hifz.dueReviews.map(({ portion, review }) => (
-                <div key={portion.id} className="flex items-center justify-between rounded-lg border border-border p-3">
-                  <div>
-                    <p className="font-medium">{portion.surahName} • {portion.startAyah}–{portion.endAyah}</p>
+                <div key={portion.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{portion.surahName} • {portion.startAyah}–{portion.endAyah}</p>
                     <p className="text-xs text-muted-foreground">
                       Interval {REVIEW_INTERVALS[review.intervalIndex]}d • reviewed {review.reviewCount}×
+                      {review.lapses ? ` • ${review.lapses} lapse${review.lapses === 1 ? "" : "s"}` : ""}
                     </p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setPracticeId(portion.id)}>Practice</Button>
-                    <Button size="sm" className="gap-1" onClick={() => hifz.markReviewed(portion.id)}>
-                      <CheckCircle2 className="w-4 h-4" /> Done
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1 min-h-11"
+                      data-testid="btn-review-portion"
+                      onClick={() => setPracticeId(portion.id)}
+                    >
+                      <Eye className="w-4 h-4" /> Review
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="gap-1 min-h-11"
+                      data-testid="btn-quick-good"
+                      aria-label={`Mark ${portion.surahName} as recalled well`}
+                      onClick={() => hifz.markReviewed(portion.id)}
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Recalled
                     </Button>
                   </div>
                 </div>
@@ -239,12 +277,33 @@ export default function HifzPlanner() {
                     </div>
                     <div className="flex gap-2 shrink-0">
                       {!p.memorizedAt && (
-                        <Button size="sm" variant="outline" onClick={() => hifz.markMemorized(p.id)}>Mark memorized</Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="min-h-11"
+                          data-testid="btn-mark-memorized-row"
+                          onClick={() => hifz.markMemorized(p.id)}
+                        >
+                          Mark memorized
+                        </Button>
                       )}
-                      <Button size="sm" variant={practiceId === p.id ? "default" : "outline"} onClick={() => setPracticeId(p.id)} className="gap-1">
+                      <Button
+                        size="sm"
+                        variant={practiceId === p.id ? "default" : "outline"}
+                        onClick={() => setPracticeId(p.id)}
+                        className="gap-1 min-h-11"
+                        data-testid="btn-practice-portion"
+                        aria-label={`Practice ${p.surahName} ayahs ${p.startAyah} to ${p.endAyah}`}
+                      >
                         <Eye className="w-4 h-4" /> Practice
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => hifz.removePortion(p.id)} aria-label="Remove">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => hifz.removePortion(p.id)}
+                        aria-label="Remove portion"
+                        data-testid="btn-remove-portion"
+                      >
                         <Trash2 className="w-4 h-4 text-destructive" />
                       </Button>
                     </div>
@@ -313,6 +372,46 @@ export default function HifzPlanner() {
                       </div>
                     );
                   })}
+
+                  {practiceReview ? (
+                    <div className="rounded-xl border border-primary/40 bg-primary/5 p-4 space-y-3">
+                      <p className="text-sm font-medium text-center">How well did you recall it?</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {REVIEW_GRADES.map((grade) => {
+                          const { dueInDays } = computeNextSchedule(practiceReview, grade);
+                          const meta = GRADE_META[grade];
+                          return (
+                            <Button
+                              key={grade}
+                              variant="outline"
+                              className={`h-11 flex-col gap-0 ${meta.className}`}
+                              data-testid={`btn-grade-${grade}`}
+                              aria-label={`Grade recall as ${meta.label}, next review in ${dueLabel(dueInDays)}`}
+                              onClick={() => handleGrade(grade)}
+                            >
+                              <span className="text-sm font-semibold">{meta.label}</span>
+                              <span className="text-[10px] font-normal opacity-80">{dueLabel(dueInDays)}</span>
+                            </Button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-muted-foreground text-center">
+                        Current interval {dueLabel(REVIEW_INTERVALS[practiceReview.intervalIndex])}
+                        {practiceReview.lapses ? ` • ${practiceReview.lapses} lapse${practiceReview.lapses === 1 ? "" : "s"}` : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-border p-4 text-center space-y-3">
+                      <p className="text-sm text-muted-foreground">Start the spaced-repetition schedule for this portion.</p>
+                      <Button
+                        className="gap-2 min-h-11"
+                        data-testid="btn-mark-memorized"
+                        onClick={() => hifz.markMemorized(practicePortion.id)}
+                      >
+                        <CheckCircle2 className="w-4 h-4" /> Mark memorized &amp; schedule reviews
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
