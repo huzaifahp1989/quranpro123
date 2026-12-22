@@ -35,6 +35,40 @@ export function normalizeReciterName(name: string | undefined | null): string {
   return (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/**
+ * A handful of well-known reciters are spelt differently across the two
+ * catalogues (e.g. mp3quran "Mishary Alafasi" vs the dataset's
+ * "Mishari Rashid Al-Afasy"), so a normalised-name lookup can't connect them.
+ * Map those names to the dataset id explicitly; without this they could only
+ * play from the start of a surah. Keys are `normalizeReciterName` outputs.
+ */
+const RECITER_ID_ALIASES: Record<string, string> = {
+  misharyalafasi: "mishari-rashid-al-afasy",
+  abdulrahmanalsudaes: "abdur-rahman-as-sudais",
+  abdullahaljohany: "abdullah-al-juhani",
+  abdullahalmattrod: "abdullah-matroud",
+  mahmoudkhalilalhussary: "mahmoud-al-husary-murattal",
+  mohammedsiddiqalminshawi: "muhammad-siddiq-al-minshawi",
+  maheralmeaqli: "maher-al-muaqily",
+  khalidaljileel: "khalid-al-jalil",
+  mohammedjibreel: "muhammad-jibreel",
+  bandarbalilah: "bandar-baleela",
+  baderalturki: "badr-al-turki",
+  shaikabubakralshatri: "abu-bakr-al-shatri",
+  alialhuthaifi: "ali-al-hudhayfi",
+  alijaber: "ali-jabir",
+};
+
+/** Resolves a reciter name to a dataset id, via the index or the alias table. */
+function resolveDatasetId(
+  reciterName: string | undefined | null,
+  index: Map<string, string>
+): string | null {
+  const key = normalizeReciterName(reciterName);
+  if (!key) return null;
+  return index.get(key) ?? RECITER_ID_ALIASES[key] ?? null;
+}
+
 /** A pending "jump to this offset" request for the player. */
 export interface AyahSeekTarget {
   /** Start offset of the ayah inside its surah track, in milliseconds. */
@@ -88,7 +122,11 @@ export function useTimedReciterNames(): Set<string> {
     retry: 1,
     queryFn: fetchReciterIndex,
   });
-  return useMemo(() => new Set(data ? data.keys() : []), [data]);
+  return useMemo(() => {
+    const set = new Set(data ? data.keys() : []);
+    for (const key of Object.keys(RECITER_ID_ALIASES)) set.add(key);
+    return set;
+  }, [data]);
 }
 
 /**
@@ -111,7 +149,7 @@ export function useReciterTimings(
 
   const datasetId = useMemo(() => {
     if (!enabled || !indexQuery.data) return null;
-    return indexQuery.data.get(normalizeReciterName(reciterName)) ?? null;
+    return resolveDatasetId(reciterName, indexQuery.data);
   }, [enabled, indexQuery.data, reciterName]);
 
   const timingsQuery = useQuery<Map<number, DatasetSurah>>({
