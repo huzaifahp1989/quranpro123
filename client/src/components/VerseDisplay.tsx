@@ -44,7 +44,7 @@ export function VerseDisplay({
   onBookmarkClick,
   onNoteClick,
 }: VerseDisplayProps) {
-  const { ayah, urduTranslation, englishTranslation } = verse;
+  const { ayah, urduTranslation, englishTranslation, quranEncTranslation, quranEncAudio } = verse;
   const { settings } = useSettings();
   const { toast } = useToast();
   const [revealed, setRevealed] = useState(false);
@@ -64,6 +64,7 @@ export function VerseDisplay({
 
   const buildPlainText = () => {
     const parts = [`${ayah.text}`, `— ${surahRef}`];
+    if (quranEncTranslation) parts.push(quranEncTranslation.text);
     if (urduTranslation) parts.push(urduTranslation.text);
     if (englishTranslation) parts.push(englishTranslation.text);
     return parts.filter(Boolean).join("\n\n");
@@ -93,6 +94,19 @@ export function VerseDisplay({
       }
     } catch {
       /* user cancelled */
+    }
+  };
+
+  const handleQuranEncListen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (quranEncAudio) {
+      // Per-ayah translated recitation served through our QuranEnc audio proxy.
+      const audio = new Audio(quranEncAudio);
+      audio.play().catch(() => {
+        toast({ title: "Playback failed", description: "Could not play the translated recitation." });
+      });
+    } else if (quranEncTranslation) {
+      playTranslationAudio(ayah.number, quranEncTranslation.language || "en", quranEncTranslation.text);
     }
   };
 
@@ -195,7 +209,34 @@ export function VerseDisplay({
           </span>
         </p>
 
-        {settings.showUrdu && urduTranslation && (
+        {quranEncTranslation && (
+          <div className="rounded-2xl bg-muted/40 p-3 sm:p-4">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">
+                QuranEnc · {quranEncTranslation.translator || "Translation"}
+              </span>
+              <button
+                className="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                onClick={handleQuranEncListen}
+                aria-label="Listen to translated recitation"
+                data-testid={`button-listen-quranenc-${ayah.numberInSurah}`}
+              >
+                <Volume2 className="h-4 w-4" />
+                Listen
+              </button>
+            </div>
+            <p
+              className={cn("leading-relaxed text-card-foreground/90 transition-all", hidden && "select-none blur-sm")}
+              style={{ fontSize: englishFontSize }}
+              dir="auto"
+              data-testid={`text-quranenc-${ayah.numberInSurah}`}
+            >
+              {quranEncTranslation.text}
+            </p>
+          </div>
+        )}
+
+        {!quranEncTranslation && settings.showUrdu && urduTranslation && (
           <div className="rounded-2xl bg-muted/40 p-3 sm:p-4">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">
@@ -221,7 +262,7 @@ export function VerseDisplay({
           </div>
         )}
 
-        {settings.showEnglish && englishTranslation && (
+        {!quranEncTranslation && settings.showEnglish && englishTranslation && (
           <div className="rounded-2xl bg-muted/40 p-3 sm:p-4">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-widest text-primary/80">

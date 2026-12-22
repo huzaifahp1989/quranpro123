@@ -43,6 +43,10 @@ export const verseWithTranslationsSchema = z.object({
   ayah: ayahSchema,
   urduTranslation: translationSchema.optional(),
   englishTranslation: translationSchema.optional(),
+  // QuranEnc translation chosen by the reader (when a QuranEnc edition is active).
+  quranEncTranslation: translationSchema.optional(),
+  // Proxied QuranEnc per-ayah translation audio, when that edition ships audio.
+  quranEncAudio: z.string().optional(),
 });
 
 export type VerseWithTranslations = z.infer<typeof verseWithTranslationsSchema>;

@@ -14,6 +14,8 @@ export interface AppSettings {
   defaultTafsir: string;
   autoScrollToPlaying: boolean;
   dailyGoal: number; // ayahs per day
+  // QuranEnc translation edition ("" keeps the default Sahih + Jalandhry view).
+  quranEncTranslation: string;
 }
 
 export const defaultSettings: AppSettings = {
@@ -28,6 +30,7 @@ export const defaultSettings: AppSettings = {
   defaultTafsir: "en-tafisr-ibn-kathir",
   autoScrollToPlaying: true,
   dailyGoal: 10,
+  quranEncTranslation: "",
 };
 
 const STORAGE_KEY = "appSettings";

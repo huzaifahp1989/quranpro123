@@ -40,6 +40,7 @@ import {
   buildSurahAudioUrl,
 } from "@/lib/reciters";
 import { useReciterTimings, useTimedReciterNames, normalizeReciterName, type AyahSeekTarget } from "@/lib/ayah-timings";
+import { fetchQuranEncSurah, fetchQuranEncTranslations, quranEncAudioUrl } from "@/lib/islamic-content";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettings, readerBgClass } from "@/lib/settings";
 import { useReadingLog } from "@/hooks/use-reading-log";
@@ -110,6 +111,27 @@ export default function QuranReader() {
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
 
+  // QuranEnc translation edition chosen for the reading view ("" = default view).
+  const quranEncKey = settings.quranEncTranslation;
+  const { data: quranEncTranslations } = useQuery({
+    queryKey: ["quranenc-translations"],
+    staleTime: 1000 * 60 * 60 * 24,
+    queryFn: () => fetchQuranEncTranslations(),
+  });
+  const quranEncMeta = quranEncKey
+    ? (quranEncTranslations ?? []).find((t) => t.key === quranEncKey)
+    : undefined;
+
+  // Let the Translations page deep-link straight into a QuranEnc edition.
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get("quranenc");
+    if (key && key !== settings.quranEncTranslation) {
+      updateSettings({ quranEncTranslation: key });
+    }
+    // Run once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Exact boundaries of the selected Juz (start/end surah:ayah).
   const juzInfo = mode === "juz" ? allJuz[selectedJuz - 1] : undefined;
   const juzSurahList = useMemo(
@@ -146,7 +168,7 @@ export default function QuranReader() {
   const { data: verses, isLoading: isVersesLoading, error: versesError } = useQuery<VerseWithTranslations[]>({
     // In Juz mode the payload depends on the Juz (not the anchor surah), so the
     // key uses the Juz number — advancing surahs inside a Juz won't refetch.
-    queryKey: ["content", mode, mode === "surah" ? selectedSurah : `juz-${selectedJuz}`, selectedReciter],
+    queryKey: ["content", mode, mode === "surah" ? selectedSurah : `juz-${selectedJuz}`, selectedReciter, quranEncKey],
     queryFn: async () => {
       // Whole-surah reciters aren't published by alquran.cloud, so use a per-ayah
       // edition for the text payload — their audio is served by mp3quran instead.
@@ -159,7 +181,7 @@ export default function QuranReader() {
           throw new Error("Failed to fetch surah data");
         }
         const [arabicData, audioData, urduData, englishData] = json.data;
-        return arabicData.ayahs.map((ayah: any, index: number) => ({
+        const base: VerseWithTranslations[] = arabicData.ayahs.map((ayah: any, index: number) => ({
           ayah: {
             number: ayah.number,
             numberInSurah: ayah.numberInSurah,
@@ -190,6 +212,34 @@ export default function QuranReader() {
               }
             : undefined,
         }));
+
+        // Overlay the chosen QuranEnc translation (and its per-ayah audio) when a
+        // QuranEnc edition is selected in the reading settings.
+        if (quranEncKey) {
+          try {
+            const enc = await fetchQuranEncSurah(quranEncKey, surahNum);
+            const byAyah = new Map(enc.map((a) => [Number(a.aya), a]));
+            const hasAudio = Boolean(quranEncMeta?.audio_path);
+            return base.map((v) => {
+              const e = byAyah.get(v.ayah.numberInSurah);
+              if (!e) return v;
+              return {
+                ...v,
+                quranEncTranslation: {
+                  text: e.translation,
+                  language: quranEncMeta?.language_iso_code ?? "",
+                  translator: quranEncMeta?.title ?? "QuranEnc",
+                },
+                quranEncAudio: hasAudio
+                  ? quranEncAudioUrl(quranEncKey, surahNum, v.ayah.numberInSurah)
+                  : undefined,
+              };
+            });
+          } catch {
+            return base;
+          }
+        }
+        return base;
       };
 
       if (mode === "surah") {
@@ -238,7 +288,11 @@ export default function QuranReader() {
         return filtered;
       }
     },
-    enabled: mode === "surah" ? selectedSurah > 0 : selectedJuz > 0,
+    // Wait for the QuranEnc catalogue when an edition is selected so its audio
+    // capability is known before the text is overlaid.
+    enabled:
+      (mode === "surah" ? selectedSurah > 0 : selectedJuz > 0) &&
+      (!quranEncKey || !!quranEncTranslations),
   });
 
   useEffect(() => {
@@ -808,6 +862,31 @@ export default function QuranReader() {
                           Urdu
                         </button>
                       </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-sm font-semibold">QuranEnc translation</p>
+                      <Select
+                        value={settings.quranEncTranslation || "__default__"}
+                        onValueChange={(value) =>
+                          updateSettings({ quranEncTranslation: value === "__default__" ? "" : value })
+                        }
+                      >
+                        <SelectTrigger aria-label="QuranEnc translation" data-testid="select-quranenc">
+                          <SelectValue placeholder="Default translation" />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          <SelectItem value="__default__">Default (Sahih · Jalandhry)</SelectItem>
+                          {(quranEncTranslations ?? []).map((t) => (
+                            <SelectItem key={t.key} value={t.key}>
+                              {t.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        Adds QuranEnc's translations (and per-ayah audio where available) to the reading view.
+                      </p>
                     </div>
 
                     <div>

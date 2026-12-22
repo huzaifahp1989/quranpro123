@@ -6,6 +6,7 @@ import { TopNav } from "@/components/TopNav";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSettings } from "@/lib/settings";
+import { fetchQuranEncTranslations, type QuranEncTranslation } from "@/lib/islamic-content";
 
 const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
 
@@ -97,6 +98,27 @@ export default function Translations() {
         languageLabel(edition.language).toLowerCase().includes(q)
     );
   }, [editions, query]);
+
+  // QuranEnc editions (Islamic Content Service) — richer set of languages, some
+  // with per-ayah translated recitation audio.
+  const { data: quranEnc, isLoading: isEncLoading } = useQuery<QuranEncTranslation[]>({
+    queryKey: ["quranenc-translations"],
+    staleTime: 1000 * 60 * 60 * 24,
+    queryFn: () => fetchQuranEncTranslations(),
+  });
+
+  const encFiltered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = quranEnc ?? [];
+    if (!q) return list;
+    return list.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.key.toLowerCase().includes(q) ||
+        t.language_iso_code.toLowerCase().includes(q)
+    );
+  }, [quranEnc, query]);
 
   return (
     <div className="pb-8">
@@ -191,6 +213,55 @@ export default function Translations() {
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
                       {languageLabel(edition.language)}
                     </p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="page-shell pt-10">
+        <div className="mb-6">
+          <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">QuranEnc editions</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Translations from the Islamic Content Service. Open one to read it in the reader — some include
+            per-ayah audio.
+          </p>
+        </div>
+
+        {isEncLoading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="rounded-2xl border border-border bg-card p-5 shadow-card">
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="mt-2.5 h-3 w-1/3" />
+              </div>
+            ))}
+          </div>
+        ) : encFiltered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center">
+            <p className="text-sm text-muted-foreground">No QuranEnc translations match your search.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {encFiltered.map((t) => (
+              <Link key={t.key} href={`/read?surah=1&quranenc=${encodeURIComponent(t.key)}`}>
+                <div className="group flex h-full cursor-pointer items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-card transition-all duration-200 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gold/30 bg-gold/10 font-display text-sm font-bold text-foreground/80">
+                    {t.language_iso_code.toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">{t.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground" dir="auto">
+                      {t.description}
+                    </p>
+                    {t.audio_path && (
+                      <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-primary/80">
+                        Ayah audio
+                      </p>
+                    )}
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </div>

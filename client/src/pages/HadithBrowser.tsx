@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Loader2, Book, Mic } from "lucide-react";
+import { Search, Loader2, Book, Mic, ChevronLeft, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HadithCard } from "@/components/HadithCard";
@@ -8,6 +8,22 @@ import { TopNav } from "@/components/TopNav";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Hadith, HadithCollection } from "@shared/schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import {
+  fetchHadithLanguages,
+  fetchHadithRootCategories,
+  fetchHadithCategories,
+  fetchHadithList,
+  fetchHadithDetail,
+  HADITH_DEFAULT_LANGUAGE,
+  type HadithCategory,
+  type HadithListItem,
+  type HadithDetail,
+} from "@/lib/islamic-content";
 
 interface HadithApiResponse {
   collection: string;
@@ -17,12 +33,63 @@ interface HadithApiResponse {
   hasMore: boolean;
 }
 
+function HadithDetailContent({ detail }: { detail: HadithDetail }) {
+  return (
+    <div className="space-y-4">
+      {detail.hadeeth_intro && (
+        <p className="text-sm text-muted-foreground">{detail.hadeeth_intro}</p>
+      )}
+      {detail.hadeeth_ar && (
+        <p className="font-arabic text-xl leading-loose text-right" dir="rtl" data-testid="text-topic-hadith-arabic">
+          {detail.hadeeth_ar}
+        </p>
+      )}
+      {detail.hadeeth && (
+        <p className="text-base leading-relaxed" data-testid="text-topic-hadith-translation">
+          {detail.hadeeth}
+        </p>
+      )}
+      {(detail.grade || detail.attribution) && (
+        <div className="flex flex-wrap gap-2 pt-2">
+          {detail.grade && <Badge variant="secondary">{detail.grade}</Badge>}
+          {detail.attribution && <Badge variant="outline">{detail.attribution}</Badge>}
+        </div>
+      )}
+      {detail.explanation && (
+        <div className="pt-3 border-t border-border">
+          <h4 className="text-sm font-medium text-muted-foreground mb-2">Explanation</h4>
+          <p className="text-sm leading-relaxed">{detail.explanation}</p>
+        </div>
+      )}
+      {detail.hints && detail.hints.length > 0 && (
+        <div className="pt-3 border-t border-border">
+          <h4 className="text-sm font-medium text-muted-foreground mb-2">Hints</h4>
+          <ul className="list-disc pl-5 space-y-1 text-sm">
+            {detail.hints.map((hint, i) => (
+              <li key={i}>{hint}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function HadithBrowser() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCollection, setSelectedCollection] = useState("bukhari");
   const [page, setPage] = useState(1);
   const [accumulatedHadiths, setAccumulatedHadiths] = useState<Hadith[]>([]);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  // Topics (HadeethEnc) mode state
+  const [mode, setMode] = useState<"collections" | "topics">("collections");
+  const [language, setLanguage] = useState<string>(HADITH_DEFAULT_LANGUAGE);
+  const [selectedRootId, setSelectedRootId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [topicPage, setTopicPage] = useState(1);
+  const [topicHadiths, setTopicHadiths] = useState<HadithListItem[]>([]);
+  const [openHadithId, setOpenHadithId] = useState<string | null>(null);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'light' | 'dark' | null;
@@ -168,6 +235,96 @@ export default function HadithBrowser() {
     setAccumulatedHadiths([]); // Clear accumulated hadiths for search
   };
 
+  // -------------------------------------------------------------------------
+  // Topics mode (HadeethEnc API)
+  // -------------------------------------------------------------------------
+  const languagesQuery = useQuery({
+    queryKey: ["hadith-languages"],
+    queryFn: fetchHadithLanguages,
+    enabled: mode === "topics",
+  });
+
+  const rootCategoriesQuery = useQuery({
+    queryKey: ["hadith-root-categories", language],
+    queryFn: () => fetchHadithRootCategories(language),
+    enabled: mode === "topics",
+  });
+
+  const allCategoriesQuery = useQuery({
+    queryKey: ["hadith-categories", language],
+    queryFn: () => fetchHadithCategories(language),
+    enabled: mode === "topics" && selectedRootId !== null,
+  });
+
+  const topicListQuery = useQuery({
+    queryKey: ["hadith-topic-list", language, selectedCategoryId, topicPage],
+    queryFn: () => fetchHadithList({ language, categoryId: selectedCategoryId!, page: topicPage }),
+    enabled: mode === "topics" && selectedCategoryId !== null,
+  });
+
+  const selectedHadithQuery = useQuery({
+    queryKey: ["hadith-detail", openHadithId, language],
+    queryFn: () => fetchHadithDetail({ id: openHadithId!, language }),
+    enabled: openHadithId !== null,
+  });
+
+  // Accumulate topic hadiths across pages, mirroring the collections Load-More pattern
+  useEffect(() => {
+    if (topicListQuery.data) {
+      const items = topicListQuery.data.data;
+      if (topicPage === 1) {
+        setTopicHadiths(items);
+      } else {
+        setTopicHadiths(prev => [...prev, ...items]);
+      }
+    }
+  }, [topicListQuery.data, topicPage]);
+
+  const handleRootSelect = (rootId: string) => {
+    setSelectedRootId(rootId);
+    setSelectedCategoryId(rootId);
+    setTopicPage(1);
+    setTopicHadiths([]);
+  };
+
+  const handleCategorySelect = (categoryId: string) => {
+    setSelectedCategoryId(categoryId);
+    setTopicPage(1);
+    setTopicHadiths([]);
+  };
+
+  const handleBackToRoots = () => {
+    setSelectedRootId(null);
+    setSelectedCategoryId(null);
+    setTopicPage(1);
+    setTopicHadiths([]);
+  };
+
+  const handleLanguageChange = (value: string) => {
+    setLanguage(value);
+    setSelectedRootId(null);
+    setSelectedCategoryId(null);
+    setTopicPage(1);
+    setTopicHadiths([]);
+  };
+
+  const handleTopicLoadMore = () => {
+    setTopicPage(prev => prev + 1);
+  };
+
+  const selectedRoot: HadithCategory | undefined = (rootCategoriesQuery.data ?? []).find(
+    (cat: HadithCategory) => cat.id === selectedRootId
+  );
+  const subCategories: HadithCategory[] = (allCategoriesQuery.data ?? []).filter(
+    (cat: HadithCategory) => cat.parent_id === selectedRootId
+  );
+  const lastTopicPage = topicListQuery.data?.meta.last_page ?? 1;
+  const visibleTopicHadiths: HadithListItem[] = searchQuery
+    ? topicHadiths.filter((h: HadithListItem) =>
+        h.title.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : topicHadiths;
+
   const hadiths = accumulatedHadiths;
 
   return (
@@ -196,11 +353,72 @@ export default function HadithBrowser() {
               onHadithSearch={(q) => handleSearchChange(q)}
             />
           </div>
+
+          <div className="flex items-center gap-2 mt-3">
+            <div
+              role="tablist"
+              aria-label="Browsing mode"
+              className="inline-flex items-center rounded-md bg-muted p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "collections"}
+                aria-label="Browse hadith collections"
+                onClick={() => setMode("collections")}
+                data-testid="tab-mode-collections"
+                className={cn(
+                  "min-h-11 px-3 rounded-sm text-xs sm:text-sm font-medium transition-colors",
+                  mode === "collections"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground"
+                )}
+              >
+                Collections
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "topics"}
+                aria-label="Browse hadith topics"
+                onClick={() => setMode("topics")}
+                data-testid="tab-mode-topics"
+                className={cn(
+                  "min-h-11 px-3 rounded-sm text-xs sm:text-sm font-medium transition-colors",
+                  mode === "topics"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground"
+                )}
+              >
+                Topics
+              </button>
+            </div>
+
+            {mode === "topics" && (
+              <Select value={language} onValueChange={handleLanguageChange}>
+                <SelectTrigger
+                  className="w-[160px] h-11"
+                  aria-label="Select hadith language"
+                  data-testid="select-hadith-language"
+                >
+                  <SelectValue placeholder="Language" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(languagesQuery.data ?? []).map((lang) => (
+                    <SelectItem key={lang.code} value={lang.code}>
+                      {lang.native}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
         </div>
       </div>
 
       <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
         
+        {mode === "collections" && (
         <Tabs value={selectedCollection} onValueChange={handleCollectionChange}>
           <TabsList className="mb-6 flex-wrap h-auto gap-2">
             {collections.map((collection) => (
@@ -285,6 +503,208 @@ export default function HadithBrowser() {
             </TabsContent>
           ))}
         </Tabs>
+        )}
+
+        {mode === "topics" && (
+          <div>
+            {selectedRootId === null ? (
+              <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <LayoutGrid className="w-5 h-5 text-muted-foreground" />
+                  <h2 className="text-lg font-semibold">Browse Hadith by Topic</h2>
+                </div>
+
+                {rootCategoriesQuery.isLoading ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="p-5 rounded-lg border border-border">
+                        <Skeleton className="h-5 w-3/4 mb-3" />
+                        <Skeleton className="h-4 w-1/3" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+                    data-testid="container-hadith-topic-roots"
+                  >
+                    {(rootCategoriesQuery.data ?? []).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => handleRootSelect(cat.id)}
+                        aria-label={`Browse topic: ${cat.title}`}
+                        data-testid={`card-topic-root-${cat.id}`}
+                        className="text-left w-full"
+                      >
+                        <Card className="p-5 h-full min-h-[88px] hover-elevate">
+                          <h3 className="font-semibold mb-1">{cat.title}</h3>
+                          <p className="text-sm text-muted-foreground">
+                            {cat.hadeeths_count} hadiths
+                          </p>
+                        </Card>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <Button
+                    variant="ghost"
+                    onClick={handleBackToRoots}
+                    aria-label="Back to all topics"
+                    className="-ml-2 min-h-11"
+                    data-testid="button-topics-back"
+                  >
+                    <ChevronLeft className="w-4 h-4 mr-1" />
+                    All Topics
+                  </Button>
+                  {selectedRoot && (
+                    <span className="text-sm font-medium text-muted-foreground truncate">
+                      {selectedRoot.title}
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className="flex flex-wrap gap-2 mb-6"
+                  role="group"
+                  aria-label="Subcategories"
+                >
+                  <Button
+                    variant={selectedCategoryId === selectedRootId ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handleCategorySelect(selectedRootId)}
+                    aria-pressed={selectedCategoryId === selectedRootId}
+                    aria-label="Show all hadiths in this topic"
+                    className="min-h-11"
+                  >
+                    All
+                  </Button>
+                  {subCategories.map((cat) => (
+                    <Button
+                      key={cat.id}
+                      variant={selectedCategoryId === cat.id ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => handleCategorySelect(cat.id)}
+                      aria-pressed={selectedCategoryId === cat.id}
+                      aria-label={`Filter by ${cat.title}`}
+                      className="min-h-11"
+                    >
+                      {cat.title}
+                    </Button>
+                  ))}
+                </div>
+
+                {topicListQuery.isLoading ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="p-5 rounded-lg border border-border">
+                        <Skeleton className="h-4 w-full mb-2" />
+                        <Skeleton className="h-4 w-2/3" />
+                      </div>
+                    ))}
+                  </div>
+                ) : visibleTopicHadiths.length > 0 ? (
+                  <>
+                    <div
+                      className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8"
+                      data-testid="container-hadith-topic-list"
+                    >
+                      {visibleTopicHadiths.map((h) => (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => setOpenHadithId(h.id)}
+                          aria-label={`Open hadith: ${h.title}`}
+                          data-testid={`card-topic-hadith-${h.id}`}
+                          className="text-left w-full"
+                        >
+                          <Card className="p-5 h-full hover-elevate">
+                            <p className="text-sm sm:text-base font-medium leading-relaxed">
+                              {h.title}
+                            </p>
+                          </Card>
+                        </button>
+                      ))}
+                    </div>
+
+                    {lastTopicPage > topicPage && (
+                      <div className="flex justify-center">
+                        <Button
+                          onClick={handleTopicLoadMore}
+                          disabled={topicListQuery.isFetching}
+                          variant="outline"
+                          size="lg"
+                          data-testid="button-load-more-topics"
+                        >
+                          {topicListQuery.isFetching ? (
+                            <>
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              Loading...
+                            </>
+                          ) : (
+                            "Load More Hadiths"
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-16 text-center">
+                    {searchQuery ? (
+                      <>
+                        <Search className="w-16 h-16 text-muted-foreground/50 mb-4" />
+                        <p className="text-lg font-medium mb-2">No hadiths found</p>
+                        <p className="text-sm text-muted-foreground">
+                          Try adjusting your search query
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <Book className="w-16 h-16 text-muted-foreground/50 mb-4" />
+                        <p className="text-lg font-medium mb-2">No hadiths available</p>
+                        <p className="text-sm text-muted-foreground">
+                          Try another topic or language
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <Dialog
+          open={openHadithId !== null}
+          onOpenChange={(open) => {
+            if (!open) setOpenHadithId(null);
+          }}
+        >
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="pr-8 text-left">
+                {selectedHadithQuery.data?.title ?? "Hadith"}
+              </DialogTitle>
+            </DialogHeader>
+
+            {selectedHadithQuery.isLoading ? (
+              <div className="space-y-4">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-6 w-3/4" />
+                <Skeleton className="h-20 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : selectedHadithQuery.data ? (
+              <HadithDetailContent detail={selectedHadithQuery.data} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Unable to load this hadith.</p>
+            )}
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );

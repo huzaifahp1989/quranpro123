@@ -305,6 +305,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Proxy QuranEnc per-ayah translation audio. Its host (d.quranenc.com) sends
+  // no CORS headers, so the browser cannot fetch it directly.
+  app.get("/api/quranenc-audio/:key/:file", async (req, res) => {
+    try {
+      const { key, file } = req.params;
+      // key is a translation slug, file is a 6-digit sura+ayah mp3 (e.g. 001001.mp3).
+      if (!/^[a-z0-9_]+$/i.test(key) || !/^\d{6}\.mp3$/.test(file)) {
+        return res.status(400).send("Invalid audio path");
+      }
+      const targetUrl = `https://d.quranenc.com/data/audio/${key}/${file}`;
+      const response = await axios({
+        method: 'get',
+        url: targetUrl,
+        responseType: 'stream'
+      });
+
+      if (response.headers['content-type']) {
+        res.setHeader('content-type', response.headers['content-type']);
+      } else {
+        res.setHeader('content-type', 'audio/mpeg');
+      }
+      if (response.headers['content-length']) {
+        res.setHeader('content-length', response.headers['content-length']);
+      }
+
+      response.data.pipe(res);
+    } catch (error) {
+      res.status(502).send('Audio fetch failed');
+    }
+  });
+
   app.get("/api/juz/:juzNumber/:reciterEdition", async (req, res) => {
     try {
       const { juzNumber, reciterEdition } = req.params;
