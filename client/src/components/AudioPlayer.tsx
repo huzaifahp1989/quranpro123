@@ -55,6 +55,12 @@ interface AudioPlayerProps {
   /** Jump to this offset (ms) once the track is seekable — used so a tapped ayah
    * plays exactly from its position inside a whole-surah track. */
   seekTarget?: AyahSeekTarget | null;
+  /** Alternate track to stream if the primary one fails (e.g. a dead dataset
+   * file), so a reciter never ends up unplayable. */
+  fallbackAudioUrl?: string | null;
+  /** Bump to force playback to (re)start immediately — fired on every ayah tap
+   * and reciter switch so there is no silence before the audio begins. */
+  playToken?: number;
 }
 
 export function AudioPlayer({
@@ -79,6 +85,8 @@ export function AudioPlayer({
   surahName,
   mode = "ayah",
   seekTarget,
+  fallbackAudioUrl,
+  playToken,
   visible = true,
 }: AudioPlayerProps & { visible?: boolean }) {
   const { catalog } = useReciterCatalog();
@@ -100,6 +108,12 @@ export function AudioPlayer({
   const appliedSeekKeyRef = useRef<number | null>(null);
   /** Last audio URL actually loaded, so re-renders don't restart the track. */
   const loadedUrlRef = useRef<string | null>(null);
+  /** Last playToken acted on, so a forced play fires exactly once per bump. */
+  const lastPlayTokenRef = useRef<number>(-1);
+  /** The alternate track used when the primary fails (a different recording). */
+  const fallbackUrlRef = useRef<string | null>(null);
+  /** True once we're playing a file the ayah offsets don't apply to. */
+  const seekSuppressedRef = useRef(false);
 
   // Sync internal playing state with external state from parent
   useEffect(() => {
@@ -132,7 +146,9 @@ export function AudioPlayer({
     // restart the track and discard an ayah seek that is already in progress.
     if (loadedUrlRef.current === audioUrl) return;
     loadedUrlRef.current = audioUrl;
-    fallbackCandidatesRef.current = buildFallbackCandidates(audioUrl);
+    fallbackUrlRef.current = fallbackAudioUrl ?? null;
+    seekSuppressedRef.current = false;
+    fallbackCandidatesRef.current = buildFallbackCandidates(audioUrl, fallbackAudioUrl);
     fallbackIndexRef.current = 0;
     audio.preload = "auto";
     audio.src = fallbackCandidatesRef.current[0] || audioUrl;
@@ -150,17 +166,26 @@ export function AudioPlayer({
     const handleReady = () => {
       applyPendingSeek();
       if (isPlaying || shouldAutoPlay) {
-        audio.play().catch(() => {
-          setIsPlaying(false);
-          onPlayingChange?.(false);
-        });
+        audio
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            onPlayingChange?.(true);
+          })
+          .catch(() => {
+            setIsPlaying(false);
+            onPlayingChange?.(false);
+          });
       }
     };
     audio.addEventListener("loadedmetadata", applyPendingSeek, { once: true });
-    audio.addEventListener("canplaythrough", handleReady, { once: true });
+    // Start the moment the browser can play, rather than waiting for the whole
+    // file to buffer ("canplaythrough") — that wait is the silence users hear
+    // after tapping an ayah or switching reciter.
+    audio.addEventListener("canplay", handleReady, { once: true });
     return () => {
       audio.removeEventListener("loadedmetadata", applyPendingSeek);
-      audio.removeEventListener("canplaythrough", handleReady);
+      audio.removeEventListener("canplay", handleReady);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioUrl, shouldAutoPlay]);
@@ -175,7 +200,9 @@ export function AudioPlayer({
     const apply = () => {
       appliedSeekKeyRef.current = seekTarget.key;
       try {
-        audio.currentTime = seekTarget.ms / 1000;
+        // The alternate track is a different recording, so the offsets don't
+        // apply to it — start it from the beginning instead of a wrong offset.
+        audio.currentTime = seekSuppressedRef.current ? 0 : seekTarget.ms / 1000;
         setCurrentTime(audio.currentTime);
       } catch {}
     };
@@ -188,13 +215,16 @@ export function AudioPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seekTarget, audioUrl]);
 
-  function buildFallbackCandidates(url: string | null): string[] {
+  function buildFallbackCandidates(url: string | null, fallback?: string | null): string[] {
     if (!url) return [];
     const candidates = [url];
     if (url.includes("/128/")) {
       candidates.push(url.replace("/128/", "/64/"));
       candidates.push(url.replace("/128/", "/32/"));
     }
+    // Last resort: an alternate recording of the same reciter/surah so a dead
+    // primary file (e.g. a broken dataset link) doesn't block playback.
+    if (fallback) candidates.push(fallback);
     return Array.from(new Set(candidates));
   }
 
@@ -241,6 +271,9 @@ export function AudioPlayer({
       const nextUrl = fallbackCandidatesRef.current[nextIdx];
       if (nextUrl && audioRef.current) {
         fallbackIndexRef.current = nextIdx;
+        // The alternate recording isn't the file the ayah offsets were measured
+        // against, so stop applying them once we switch to it.
+        seekSuppressedRef.current = nextUrl === fallbackUrlRef.current;
         audioRef.current.src = nextUrl;
         audioRef.current.load();
         audioRef.current.play().catch(() => {});
@@ -270,6 +303,8 @@ export function AudioPlayer({
       const nextUrl = fallbackCandidatesRef.current[nextIdx];
       if (nextUrl) {
         fallbackIndexRef.current = nextIdx;
+        // Same as above: offsets don't apply to the alternate recording.
+        seekSuppressedRef.current = nextUrl === fallbackUrlRef.current;
         a.src = nextUrl;
         a.load();
         a.play().catch(() => {});
@@ -317,6 +352,37 @@ export function AudioPlayer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldAutoPlay, audioUrl]);
+
+  // Forced play: every ayah tap / reciter switch bumps `playToken`, so playback
+  // starts right away instead of waiting for the next buffering milestone.
+  useEffect(() => {
+    if (playToken === undefined) return;
+    if (lastPlayTokenRef.current === playToken) return;
+    lastPlayTokenRef.current = playToken;
+    const audio = audioRef.current;
+    if (!audio || !audioUrl) return;
+    const start = () => {
+      audio
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          onPlayingChange?.(true);
+        })
+        .catch(() => {});
+    };
+    // Already buffered enough — play now. Otherwise start the instant the
+    // browser reports it can play (well before the file is fully buffered).
+    if (audio.readyState >= 3) {
+      start();
+      return;
+    }
+    const onCanPlay = () => start();
+    audio.addEventListener("canplay", onCanPlay, { once: true });
+    // Kick it off immediately too; the browser queues play() until data arrives.
+    start();
+    return () => audio.removeEventListener("canplay", onCanPlay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playToken, audioUrl]);
 
   // Track favourite reciter state
   useEffect(() => {

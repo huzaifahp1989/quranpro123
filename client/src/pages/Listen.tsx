@@ -199,6 +199,11 @@ export default function Listen() {
   const [recent, setRecent] = useState(() => readRecentlyPlayed());
   const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
   const seekKeyRef = useRef(0);
+  // Bumped on every tap / reciter switch to force playback to start at once.
+  const [playToken, setPlayToken] = useState(0);
+  // Set when the reciter changes so we can re-seek to the current ayah once the
+  // new reciter's timing data has loaded (keeps whole-surah playback accurate).
+  const pendingReciterSeekRef = useRef(false);
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
 
@@ -312,6 +317,7 @@ export default function Listen() {
     setIsPlayerVisible(true);
     setShouldAutoPlay(true);
     setIsPlaying(true);
+    setPlayToken((t) => t + 1);
     addRecentlyPlayed(surahNumber, reciter);
     setRecent(readRecentlyPlayed());
   };
@@ -325,6 +331,7 @@ export default function Listen() {
     setIsPlayerVisible(true);
     setShouldAutoPlay(true);
     setIsPlaying(true);
+    setPlayToken((t) => t + 1);
     addRecentlyPlayed(surahNumber, reciter);
     setRecent(readRecentlyPlayed());
   };
@@ -332,11 +339,36 @@ export default function Listen() {
   const handleReciterChange = (value: string) => {
     setReciter(value);
     setSeekTarget(null);
-    setIsPlaying(false);
-    setShouldAutoPlay(false);
+    // Resume at once with the newly chosen reciter instead of stopping and
+    // making the user press play again.
+    setIsPlayerVisible(true);
+    setIsPlaying(true);
+    setShouldAutoPlay(true);
+    setPlayToken((t) => t + 1);
+    // Whole-surah reciters serve a single track per surah, so line up a seek to
+    // the ayah we're on once the new reciter's timings resolve.
+    pendingReciterSeekRef.current = true;
     // Keep the player slim; the user can expand it from the chevron.
     setPlayerMinimized(true);
   };
+
+  // Once a whole-surah reciter's timing data is ready, seek to the ayah we were
+  // on before the reciter switch so playback stays accurate.
+  useEffect(() => {
+    if (!pendingReciterSeekRef.current) return;
+    if (!isSurahReciter) {
+      pendingReciterSeekRef.current = false;
+      return;
+    }
+    if (reciterTimings.isLoading) return;
+    pendingReciterSeekRef.current = false;
+    const ms = reciterTimings.startMsFor(surahNumber, currentVerse);
+    if (ms != null) {
+      seekKeyRef.current += 1;
+      setSeekTarget({ ms, key: seekKeyRef.current });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSurahReciter, reciterTimings, surahNumber, currentVerse]);
 
   const handleNext = () => {
     if (verses && currentVerse < verses.length) {
@@ -661,6 +693,8 @@ export default function Listen() {
           onReciterChange={handleReciterChange}
           isLoading={isLoading || (isSurahReciter && isCatalogLoading)}
           seekTarget={isSurahReciter ? seekTarget : null}
+          fallbackAudioUrl={isSurahReciter ? buildSurahAudioUrl(activeReciter, surahNumber) : null}
+          playToken={playToken}
           onPlayingChange={setIsPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isPlaying}

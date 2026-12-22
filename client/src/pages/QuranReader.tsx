@@ -108,6 +108,11 @@ export default function QuranReader() {
   const timedReciterNames = useTimedReciterNames();
   const [seekTarget, setSeekTarget] = useState<AyahSeekTarget | null>(null);
   const seekKeyRef = useRef(0);
+  // Bumped on every tap / reciter switch to force playback to start at once.
+  const [playToken, setPlayToken] = useState(0);
+  // Set when the reciter changes so we can re-seek to the current ayah once the
+  // new reciter's timing data has loaded (keeps whole-surah playback accurate).
+  const pendingReciterSeekRef = useRef(false);
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
 
@@ -440,11 +445,39 @@ export default function QuranReader() {
     setSelectedReciter(value);
     syncUrl({ reciter: value });
     setSeekTarget(null);
-    setIsAudioPlaying(false);
-    setShouldAutoPlay(false);
+    // Resume at once with the newly chosen reciter instead of stopping and
+    // making the user press play again.
+    setIsAudioPlaying(true);
+    setShouldAutoPlay(true);
+    setIsPlayerVisible(true);
+    setPlayToken((t) => t + 1);
+    // Whole-surah reciters serve a single track per surah, so line up a seek to
+    // the ayah we're on once the new reciter's timings resolve.
+    pendingReciterSeekRef.current = true;
     // Keep the player as the slim bar; the user can expand it from the chevron.
     setPlayerMinimized(true);
   };
+
+  // Once a whole-surah reciter's timing data is ready, seek to the ayah we were
+  // on before the reciter switch so playback stays accurate.
+  useEffect(() => {
+    if (!pendingReciterSeekRef.current) return;
+    if (!isSurahReciter) {
+      pendingReciterSeekRef.current = false;
+      return;
+    }
+    if (reciterTimings.isLoading) return;
+    pendingReciterSeekRef.current = false;
+    const verse = verses?.[currentVerse - 1];
+    const surahNo = verse?.ayah.surah?.number ?? selectedSurah;
+    const ayahNo = verse?.ayah.numberInSurah ?? currentVerse;
+    const ms = reciterTimings.startMsFor(surahNo, ayahNo);
+    if (ms != null) {
+      seekKeyRef.current += 1;
+      setSeekTarget({ ms, key: seekKeyRef.current });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSurahReciter, reciterTimings, currentVerse, selectedSurah, verses]);
 
   const toggleBookmark = (surah: number, ayah: number) => {
     const isBookmarked = bookmarkedVerses.some((v) => v.surah === surah && v.ayah === ayah);
@@ -617,6 +650,7 @@ export default function QuranReader() {
     setIsPlayerVisible(true);
     setPlayerMinimized(true);
     setIsAudioPlaying(true);
+    setPlayToken((t) => t + 1);
     scrollToPosition(position);
   };
 
@@ -627,6 +661,7 @@ export default function QuranReader() {
     setCurrentVerse(position);
     setShouldAutoPlay(true);
     setIsPlayerVisible(true);
+    setPlayToken((t) => t + 1);
     // Show the slim player bar so more ayat stay visible while listening.
     setPlayerMinimized(true);
     scrollToPosition(position);
@@ -1310,6 +1345,8 @@ export default function QuranReader() {
           onReciterChange={handleReciterChange}
           isLoading={isVersesLoading || (isSurahReciter && isCatalogLoading)}
           seekTarget={isSurahReciter ? seekTarget : null}
+          fallbackAudioUrl={isSurahReciter ? surahAudioUrl : null}
+          playToken={playToken}
           onPlayingChange={setIsAudioPlaying}
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isAudioPlaying}
