@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, Fragment } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -195,19 +195,23 @@ export default function QuranReader() {
       // Whole-surah reciters aren't published by alquran.cloud, so use a per-ayah
       // edition for the text payload — their audio is served by mp3quran instead.
       const audioEdition = isSurahReciter ? "ar.alafasy" : selectedReciter;
-      const editions = `quran-uthmani,${audioEdition},ur.jalandhry,en.sahih`;
+      // `quran-tajweed` ships the same Arabic with inline tajweed markers plus a
+      // per-ayah Mushaf `page`, so both reading extras ride along for free.
+      const editions = `quran-uthmani,${audioEdition},ur.jalandhry,en.sahih,quran-tajweed`;
       const fetchSurah = async (surahNum: number): Promise<VerseWithTranslations[]> => {
         const res = await fetch(`${ALQURAN_CLOUD_API}/surah/${surahNum}/editions/${editions}`);
         const json = await res.json();
         if (json.code !== 200 || !json.data) {
           throw new Error("Failed to fetch surah data");
         }
-        const [arabicData, audioData, urduData, englishData] = json.data;
+        const [arabicData, audioData, urduData, englishData, tajweedData] = json.data;
         const base: VerseWithTranslations[] = arabicData.ayahs.map((ayah: any, index: number) => ({
           ayah: {
             number: ayah.number,
             numberInSurah: ayah.numberInSurah,
             text: ayah.text,
+            tajweedText: tajweedData?.ayahs?.[index]?.text || undefined,
+            mushafPage: tajweedData?.ayahs?.[index]?.page || undefined,
             audio: (() => {
               const raw = audioData.ayahs[index]?.audio || undefined;
               if (!raw) return undefined;
@@ -944,6 +948,40 @@ export default function QuranReader() {
                     </div>
 
                     <div>
+                      <p className="mb-2 text-sm font-semibold">Tajweed &amp; Mushaf</p>
+                      <div className="space-y-2">
+                        <button
+                          onClick={() => updateSettings({ showTajweed: !settings.showTajweed })}
+                          className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-3 text-sm font-medium"
+                          data-testid="toggle-tajweed"
+                          aria-pressed={settings.showTajweed}
+                        >
+                          <span className="flex flex-col items-start gap-0.5 text-left">
+                            <span>Colour-code tajweed</span>
+                            <span className="text-xs font-normal text-muted-foreground">Show each rule in its own colour</span>
+                          </span>
+                          <span className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", settings.showTajweed ? "bg-primary" : "bg-muted")}>
+                            <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", settings.showTajweed ? "left-[22px]" : "left-0.5")} />
+                          </span>
+                        </button>
+                        <button
+                          onClick={() => updateSettings({ mushafMode: !settings.mushafMode })}
+                          className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-3 text-sm font-medium"
+                          data-testid="toggle-mushaf"
+                          aria-pressed={settings.mushafMode}
+                        >
+                          <span className="flex flex-col items-start gap-0.5 text-left">
+                            <span>Madani Mushaf pages</span>
+                            <span className="text-xs font-normal text-muted-foreground">Mark printed page breaks (1–604)</span>
+                          </span>
+                          <span className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", settings.mushafMode ? "bg-primary" : "bg-muted")}>
+                            <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", settings.mushafMode ? "left-[22px]" : "left-0.5")} />
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
                       <p className="mb-2 text-sm font-semibold">QuranEnc translation</p>
                       <Select
                         value={settings.quranEncTranslation || "__default__"}
@@ -1312,21 +1350,37 @@ export default function QuranReader() {
             {verses.map((verse, i) => {
               const position = mode === "juz" ? i + 1 : verse.ayah.numberInSurah;
               const isBookmarked = bookmarkedVerses.some((v) => v.surah === (verse.ayah.surah?.number || selectedSurah) && v.ayah === verse.ayah.numberInSurah);
+              // In Mushaf mode, drop a marker wherever the printed page changes.
+              const page = verse.ayah.mushafPage;
+              const prevPage = i > 0 ? verses[i - 1].ayah.mushafPage : undefined;
+              const showPageBreak = settings.mushafMode && Boolean(page) && page !== prevPage;
               return (
-                <VerseDisplay
-                  key={verse.ayah.number}
-                  verse={verse}
-                  memorizeMode={memorizeMode}
-                  showSurahName={mode === "juz"}
-                  isBookmarked={isBookmarked}
-                  isPlaying={isAudioPlaying && position === currentVerse}
-                  hasNote={Boolean(noteFor(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah))}
-                  isHighlighted={position === currentVerse}
-                  onBookmarkClick={() => toggleBookmark(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah)}
-                  onNoteClick={() => openNoteEditor(verse.ayah.numberInSurah)}
-                  onVerseClick={() => handleVerseClick(position)}
-                  onPlayClick={() => handlePlayVerseClick(position)}
-                />
+                <Fragment key={verse.ayah.number}>
+                  {showPageBreak && (
+                    <div
+                      className="mb-4 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground sm:mb-6"
+                      data-testid={`mushaf-page-${page}`}
+                    >
+                      <span className="h-px flex-1 bg-border/60" aria-hidden />
+                      <span className="rounded-full border border-gold/40 bg-gold/10 px-3 py-1">Page {page}</span>
+                      <span className="h-px flex-1 bg-border/60" aria-hidden />
+                    </div>
+                  )}
+                  <VerseDisplay
+                    key={verse.ayah.number}
+                    verse={verse}
+                    memorizeMode={memorizeMode}
+                    showSurahName={mode === "juz"}
+                    isBookmarked={isBookmarked}
+                    isPlaying={isAudioPlaying && position === currentVerse}
+                    hasNote={Boolean(noteFor(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah))}
+                    isHighlighted={position === currentVerse}
+                    onBookmarkClick={() => toggleBookmark(verse.ayah.surah?.number || selectedSurah, verse.ayah.numberInSurah)}
+                    onNoteClick={() => openNoteEditor(verse.ayah.numberInSurah)}
+                    onVerseClick={() => handleVerseClick(position)}
+                    onPlayClick={() => handlePlayVerseClick(position)}
+                  />
+                </Fragment>
               );
             })}
 

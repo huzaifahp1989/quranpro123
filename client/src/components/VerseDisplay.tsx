@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookmarkIcon,
   Play,
@@ -14,6 +14,7 @@ import {
 import { VerseWithTranslations } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { playTranslationAudio } from "@/lib/speech";
+import { parseTajweed, TAJWEED_COLORS } from "@/lib/tajweed";
 import { useSettings } from "@/lib/settings";
 import { useToast } from "@/hooks/use-toast";
 
@@ -56,6 +57,15 @@ export function VerseDisplay({
 
   const hidden = Boolean(memorizeMode) && !revealed;
   const surahRef = `${ayah.surah?.englishName || ""} ${ayah.surah?.number ?? ""}:${ayah.numberInSurah}`.trim();
+
+  // Tajweed colour-coding: parse the annotated text into coloured tokens. The
+  // reference colours are tuned for light paper, so brighten them on dark
+  // surfaces (dark theme or the "night" reading background).
+  const tajweedTokens = useMemo(
+    () => (settings.showTajweed && ayah.tajweedText ? parseTajweed(ayah.tajweedText) : null),
+    [settings.showTajweed, ayah.tajweedText]
+  );
+  const darkSurface = settings.theme === "dark" || settings.readerBg === "night";
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -203,7 +213,28 @@ export function VerseDisplay({
           data-testid={`text-arabic-${ayah.numberInSurah}`}
           onClick={hidden ? (e) => { e.stopPropagation(); setRevealed(true); } : undefined}
         >
-          {ayah.text}
+          {tajweedTokens ? (
+            <span data-testid={`text-tajweed-${ayah.numberInSurah}`}>
+              {tajweedTokens.map((token, i) =>
+                token.rule ? (
+                  <span
+                    key={i}
+                    style={{
+                      color: TAJWEED_COLORS[token.rule],
+                      ...(darkSurface ? { filter: "brightness(1.7) saturate(1.15)" } : null),
+                    }}
+                    data-tajweed={token.rule}
+                  >
+                    {token.text}
+                  </span>
+                ) : (
+                  <span key={i}>{token.text}</span>
+                )
+              )}
+            </span>
+          ) : (
+            ayah.text
+          )}
           <span className="mx-1 inline-flex h-7 w-7 translate-y-[-2px] items-center justify-center rounded-full border border-gold/50 bg-gold/10 align-middle text-[11px] font-bold text-foreground/70" aria-hidden>
             {ayah.numberInSurah}
           </span>

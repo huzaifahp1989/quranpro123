@@ -10,6 +10,10 @@ export interface AppSettings {
   lineHeight: number; // 1.8 - 3.5 (Arabic verse line height)
   showUrdu: boolean;
   showEnglish: boolean;
+  // Colour-code the Arabic text with its tajweed rules (alquran.cloud edition).
+  showTajweed: boolean;
+  // Group the reader by printed Madani Mushaf page.
+  mushafMode: boolean;
   defaultReciter: string;
   defaultTafsir: string;
   autoScrollToPlaying: boolean;
@@ -26,6 +30,8 @@ export const defaultSettings: AppSettings = {
   lineHeight: 2.5,
   showUrdu: true,
   showEnglish: true,
+  showTajweed: false,
+  mushafMode: false,
   defaultReciter: "ar.alafasy",
   defaultTafsir: "en-tafisr-ibn-kathir",
   autoScrollToPlaying: true,

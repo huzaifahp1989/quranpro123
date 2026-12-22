@@ -19,6 +19,11 @@ export const ayahSchema = z.object({
   number: z.number(),
   numberInSurah: z.number(),
   text: z.string(),
+  // Tajweed-annotated Arabic from the alquran.cloud `quran-tajweed` edition;
+  // rule markers are inlined and parsed in the reader.
+  tajweedText: z.string().optional(),
+  // Printed Madani Mushaf page (1–604) for this ayah.
+  mushafPage: z.number().optional(),
   audio: z.string().optional(),
   surah: z.object({
     number: z.number(),
