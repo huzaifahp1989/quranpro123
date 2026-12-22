@@ -676,7 +676,7 @@ export default function Listen() {
       </section>
 
       {/* ---------------- Docked player ---------------- */}
-      {verses && verses.length > 0 && (isPlayerVisible || isPlaying || shouldAutoPlay) && (
+      {(isPlayerVisible || isPlaying || shouldAutoPlay) && (
         <AudioPlayer
           visible={isPlayerVisible}
           minimized={playerMinimized}

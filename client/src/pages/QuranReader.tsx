@@ -1377,7 +1377,7 @@ export default function QuranReader() {
         </button>
       )}
 
-      {verses && verses.length > 0 && (isPlayerVisible || isAudioPlaying || shouldAutoPlay) && (
+      {(isPlayerVisible || isAudioPlaying || shouldAutoPlay) && (
         <AudioPlayer
           visible={isPlayerVisible}
           minimized={playerMinimized}

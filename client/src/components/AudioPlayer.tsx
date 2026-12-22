@@ -217,10 +217,18 @@ export function AudioPlayer({
 
   function buildFallbackCandidates(url: string | null, fallback?: string | null): string[] {
     if (!url) return [];
-    const candidates = [url];
-    if (url.includes("/128/")) {
-      candidates.push(url.replace("/128/", "/64/"));
-      candidates.push(url.replace("/128/", "/32/"));
+    const candidates: string[] = [url];
+    // cdn.islamic.network publishes the same ayah at several bitrates. The rate
+    // baked into the URL is correct for most reciters, but a few only exist at a
+    // different rate — so if the primary file 404s, try the other published rates
+    // before giving up and a reciter never drops out mid-recitation.
+    const match = url.match(/audio\/(\d+)\//);
+    if (match) {
+      const current = match[1];
+      for (const rate of ["128", "64", "48", "192", "32"]) {
+        if (rate === current) continue;
+        candidates.push(url.replace(`audio/${current}/`, `audio/${rate}/`));
+      }
     }
     // Last resort: an alternate recording of the same reciter/surah so a dead
     // primary file (e.g. a broken dataset link) doesn't block playback.
