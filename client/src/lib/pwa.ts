@@ -22,10 +22,31 @@ export function registerServiceWorker(): void {
   if (!("serviceWorker" in navigator)) return;
   if (!import.meta.env.PROD) return;
 
+  // When a *new* worker takes over an already-controlled page we reload once so the
+  // latest build is shown instead of the cached one. The very first install (no
+  // controller yet) is skipped so it doesn't cause a pointless reload on first visit.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+
   const register = () => {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      /* offline support is a progressive enhancement — never break the app over it */
-    });
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((registration) => {
+        // Look for a newer build now, and again whenever the app is refocused, so a
+        // deployed update is picked up without the user having to hard-refresh.
+        registration.update().catch(() => {});
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") registration.update().catch(() => {});
+        });
+      })
+      .catch(() => {
+        /* offline support is a progressive enhancement — never break the app over it */
+      });
   };
 
   if (document.readyState === "complete") register();
