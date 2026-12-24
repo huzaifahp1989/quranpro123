@@ -282,7 +282,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Proxy for Quran audio to handle CORS and mixed content issues
   app.get("/quran-audio/*", async (req, res) => {
     try {
-      const path = req.params[0];
+      const path = (req.params as Record<string, string>)[0];
       const targetUrl = `https://cdn.islamic.network/quran/audio/${path}`;
       
       const response = await axios({

@@ -172,6 +172,7 @@ export type Hadith = z.infer<typeof hadithSchema>;
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   sessionId: varchar("session_id", { length: 255 }).notNull().unique(),
+  displayName: varchar("display_name", { length: 100 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

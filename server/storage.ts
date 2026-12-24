@@ -41,6 +41,8 @@ export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserBySessionId(sessionId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, fields: Partial<User>): Promise<User>;
+  getLeaderboard(limit?: number): Promise<{ user: User; progress: UserProgress }[]>;
 
   // Bookmark methods
   getBookmarks(userId: number): Promise<Bookmark[]>;
@@ -268,11 +270,14 @@ export class DatabaseStorage implements IStorage {
 
   async getRecitationAttempts(userId: number, surahNumber?: number): Promise<RecitationAttempt[]> {
     if (!db) return [];
-    let query = db.select().from(recitationAttempts).where(eq(recitationAttempts.userId, userId));
-    if (surahNumber) {
-      query = query.where(eq(recitationAttempts.surahNumber, surahNumber));
-    }
-    return await query.orderBy(desc(recitationAttempts.date));
+    const condition = surahNumber
+      ? and(eq(recitationAttempts.userId, userId), eq(recitationAttempts.surahNumber, surahNumber))
+      : eq(recitationAttempts.userId, userId);
+    return await db
+      .select()
+      .from(recitationAttempts)
+      .where(condition)
+      .orderBy(desc(recitationAttempts.date));
   }
 
   async getUserProgress(userId: number): Promise<UserProgress | undefined> {
@@ -340,6 +345,17 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(userProgress.totalPoints))
       .limit(limit);
   }
+
+  async updateUser(id: number, fields: Partial<User>): Promise<User> {
+    if (!db) throw new Error("Database not initialized");
+    const [row] = await db
+      .update(users)
+      .set(fields)
+      .where(eq(users.id, id))
+      .returning();
+    if (!row) throw new Error("User not found");
+    return row;
+  }
 }
 
 export class MemStorage implements IStorage {
@@ -385,6 +401,7 @@ export class MemStorage implements IStorage {
     const user: User = {
       ...insertUser,
       id: this.idCounter.users++,
+      displayName: insertUser.displayName ?? null,
       createdAt: new Date()
     };
     this.users.push(user);
@@ -462,6 +479,8 @@ export class MemStorage implements IStorage {
       const newPrefs: UserPreferences = {
         ...preferences,
         id: this.idCounter.userPreferences++,
+        reciterIdentifier: preferences.reciterIdentifier ?? "ar.alafasy",
+        theme: preferences.theme ?? "light",
         updatedAt: new Date()
       };
       this.userPreferences.push(newPrefs);
@@ -515,8 +534,8 @@ export class MemStorage implements IStorage {
       ...q,
       id: this.idCounter.qnaQuestions++,
       createdAt: new Date(),
-      answered: q.answered ?? false,
-      hidden: q.hidden ?? false,
+      answered: false,
+      hidden: false,
       answer: q.answer || null
     };
     this.qnaQuestions.push(newQ);
