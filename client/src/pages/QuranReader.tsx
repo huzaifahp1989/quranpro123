@@ -128,6 +128,13 @@ export default function QuranReader() {
   const pendingReciterSeekRef = useRef(false);
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
+
+  // The timing dataset's offsets are only valid for its own audio file. When a
+  // surah falls back to the mp3quran track, applying them would jump to the
+  // wrong ayah — so only return an offset when we stream the dataset's file.
+  const exactAyahOffsetMs = (surahNo: number, ayahNo: number): number | null =>
+    reciterTimings.audioUrlFor(surahNo) ? reciterTimings.startMsFor(surahNo, ayahNo) : null;
+
   // Floating "back to top" helper: lets readers jump straight back up to the
   // controls (surah, reciter, jump-to-ayah) from deep inside a long surah.
   const pageRootRef = useRef<HTMLDivElement>(null);
@@ -388,8 +395,17 @@ export default function QuranReader() {
   // different recording than the mp3quran track), so tracked reciters stream
   // that file — otherwise the seek lands on the wrong ayah.
   const datasetSurahAudioUrl = isSurahReciter ? reciterTimings.audioUrlFor(selectedSurah) : null;
+  // Until the timing data settles we don't yet know whether to stream the
+  // dataset's file or the catalogue's. Loading the catalogue track first and
+  // swapping it for the dataset file a moment later aborts the first play() and
+  // loses the tap — so hold the source back until the choice is known. The
+  // reciter catalogue must load first (it resolves the name the timing dataset
+  // is looked up by), then the timing file itself.
+  const timingsPending = isSurahReciter && (isCatalogLoading || reciterTimings.isLoading);
   const audioUrl = isSurahReciter
-    ? datasetSurahAudioUrl ?? surahAudioUrl
+    ? timingsPending
+      ? null
+      : datasetSurahAudioUrl ?? surahAudioUrl
     : currentVerseData?.ayah?.audio || null;
   const totalVerses = verses?.length || 0;
   const progressPercent = totalVerses > 0 ? Math.min(100, Math.round((currentVerse / totalVerses) * 100)) : 0;
@@ -495,18 +511,21 @@ export default function QuranReader() {
       pendingReciterSeekRef.current = false;
       return;
     }
-    if (reciterTimings.isLoading) return;
+    // Same guard as `requestAyahSeek`: hold the request until the catalogue and
+    // timings have settled, otherwise we'd clear the flag before the offset is
+    // known and the tapped ayah would be skipped.
+    if (timingsPending) return;
     pendingReciterSeekRef.current = false;
     const verse = verses?.[currentVerse - 1];
     const surahNo = verse?.ayah.surah?.number ?? selectedSurah;
     const ayahNo = verse?.ayah.numberInSurah ?? currentVerse;
-    const ms = reciterTimings.startMsFor(surahNo, ayahNo);
+    const ms = exactAyahOffsetMs(surahNo, ayahNo);
     if (ms != null) {
       seekKeyRef.current += 1;
       setSeekTarget({ ms, key: seekKeyRef.current });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSurahReciter, reciterTimings, currentVerse, selectedSurah, verses]);
+  }, [isSurahReciter, reciterTimings, timingsPending, currentVerse, selectedSurah, verses]);
 
   const toggleBookmark = (surah: number, ayah: number) => {
     const isBookmarked = bookmarkedVerses.some((v) => v.surah === surah && v.ayah === ayah);
@@ -671,17 +690,27 @@ export default function QuranReader() {
   // of the surah when the reciter has no published timings).
   const requestAyahSeek = (position: number) => {
     if (!isSurahReciter) return;
+    // Timings are still resolving, so we can't know the offset yet (nor which
+    // file we'll stream). Remember the tap and let the effect below seek to the
+    // current ayah the moment the data is ready. (Check `timingsPending`, not
+    // just `reciterTimings.isLoading`: the timings query stays idle until the
+    // reciter catalogue resolves the name it is looked up by, so the raw
+    // loading flag can read false while the offset is still unknown.)
+    if (timingsPending) {
+      pendingReciterSeekRef.current = true;
+      return;
+    }
     const verse = verses?.[position - 1];
     const surahNo = verse?.ayah.surah?.number ?? selectedSurah;
     const ayahNo = verse?.ayah.numberInSurah ?? position;
-    const ms = reciterTimings.startMsFor(surahNo, ayahNo);
-    // This reciter publishes no per-ayah timings, so the tap can only start the
-    // surah from the beginning — say so once instead of silently playing on.
-    if (ms == null && !reciterTimings.isLoading && untimedWarnedRef.current !== selectedReciter) {
+    const ms = exactAyahOffsetMs(surahNo, ayahNo);
+    // No usable per-ayah offset, so the tap can only start the surah from the
+    // beginning — say so once instead of silently playing on.
+    if (ms == null && untimedWarnedRef.current !== selectedReciter) {
       untimedWarnedRef.current = selectedReciter;
       toast({
         title: "Playing from the start of the surah",
-        description: `${activeReciter?.name ?? "This reciter"} has no per-ayah timings. Pick a reciter tagged "Ayah" to jump to an exact ayah.`,
+        description: `${activeReciter?.name ?? "This reciter"} has no exact per-ayah timings for this surah. Pick a reciter tagged "Ayah" to jump to an exact ayah.`,
       });
     }
     seekKeyRef.current += 1;

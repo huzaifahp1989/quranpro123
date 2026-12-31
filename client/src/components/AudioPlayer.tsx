@@ -125,11 +125,10 @@ export function AudioPlayer({
     if (!audio) return;
 
     if (externalIsPlaying) {
-      if (!audio.src) {
-        setIsPlaying(false);
-        onPlayingChange?.(false);
-        return;
-      }
+      // The source isn't loaded yet (e.g. the very first tap, before the track
+      // is ready). Keep the play intent rather than cancelling it — the
+      // source-load effect will start playback once the audio is ready.
+      if (!audio.src) return;
       audio.play().catch(() => {
         setIsPlaying(false);
         onPlayingChange?.(false);
@@ -366,9 +365,12 @@ export function AudioPlayer({
   useEffect(() => {
     if (playToken === undefined) return;
     if (lastPlayTokenRef.current === playToken) return;
-    lastPlayTokenRef.current = playToken;
     const audio = audioRef.current;
+    // Don't consume the token before the source exists: this effect re-runs
+    // when audioUrl arrives, so a tap made while the track is still loading
+    // still starts playback instead of silently needing a second tap.
     if (!audio || !audioUrl) return;
+    lastPlayTokenRef.current = playToken;
     const start = () => {
       audio
         .play()
