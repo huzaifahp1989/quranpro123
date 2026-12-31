@@ -31,8 +31,10 @@ import JuzIndex from "@/pages/JuzIndex";
 import Translations from "@/pages/Translations";
 import ReadingGoals from "@/pages/ReadingGoals";
 import ReadingHistory from "@/pages/ReadingHistory";
+import LearningCenter from "@/pages/LearningCenter";
 import Reminders from "@/pages/Reminders";
 import OfflineDownloads from "@/pages/OfflineDownloads";
+import About from "@/pages/About";
 import { BottomNav } from "@/components/BottomNav";
 import { PwaBanner } from "@/components/PwaBanner";
 
@@ -50,6 +52,7 @@ function Router() {
       <Route path="/history" component={ReadingHistory} />
       <Route path="/reminders" component={Reminders} />
       <Route path="/offline" component={OfflineDownloads} />
+      <Route path="/about" component={About} />
       <Route path="/menu" component={Menu} />
       <Route path="/settings" component={Settings} />
       <Route path="/hifz" component={HifzPlanner} />
@@ -64,6 +67,7 @@ function Router() {
       <Route path="/dictionary" component={QuranDictionary} />
       <Route path="/books" component={Books} />
       <Route path="/paths" component={LearningPaths} />
+      <Route path="/learn" component={LearningCenter} />
       <Route path="/parental" component={ParentalControls} />
       <Route path="/lectures" component={Lectures} />
       <Route component={NotFound} />

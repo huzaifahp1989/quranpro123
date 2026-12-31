@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { BookOpen, GraduationCap, Book, Bookmark, Headphones, Home, Library, Mic2, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight, Layers, Languages, History, Sparkles, CloudDownload } from "lucide-react";
+import { BookOpen, GraduationCap, Book, Bookmark, Headphones, Home, Library, Mic2, Scroll, Brain, Baby, BookKey, Video, ShieldCheck, Search, Target, StickyNote, Settings2, ChevronRight, Layers, Languages, History, Sparkles, CloudDownload, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TopNav } from "@/components/TopNav";
@@ -47,9 +47,11 @@ export default function Menu() {
     { name: "Fiqh & Laws", href: "/fiqh", icon: BookOpen, description: "Learn about Islamic jurisprudence" },
     { name: "Islamic Books", href: "/books", icon: BookKey, description: "Library of Islamic literature" },
     { name: "Learning Paths", href: "/paths", icon: GraduationCap, description: "Structured courses and paths" },
+    { name: "Learning Center", href: "/learn", icon: Brain, description: "Games, vocabulary, tajweed and daily challenges" },
     { name: "Lectures", href: "/lectures", icon: Video, description: "Watch Islamic lectures and talks" },
     { name: "Quran Dictionary", href: "/dictionary", icon: Search, description: "Understand Quranic vocabulary" },
     { name: "Parental Controls", href: "/parental", icon: ShieldCheck, description: "Manage content settings" },
+    { name: "About Us", href: "/about", icon: Users, description: "Why Quran Pro exists and how it helps you" },
   ];
 
   return (

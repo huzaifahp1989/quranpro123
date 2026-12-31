@@ -25,6 +25,7 @@ import {
   Video,
   CloudDownload,
   ChevronRight,
+  Users,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ interface TopNavProps {
   subtitle?: string;
   theme: 'light' | 'dark';
   onThemeToggle: () => void;
-  pageIcon?: 'quran' | 'kids' | 'hadith' | 'fiqh' | 'surahs' | 'stories' | 'memorize' | 'audio' | 'reciters' | 'bookmarks' | 'juz' | 'translations' | 'history' | 'goals' | 'reminders' | 'assistant';
+  pageIcon?: 'quran' | 'kids' | 'hadith' | 'fiqh' | 'surahs' | 'stories' | 'memorize' | 'audio' | 'reciters' | 'bookmarks' | 'juz' | 'translations' | 'history' | 'goals' | 'reminders' | 'assistant' | 'about';
 }
 
 const primaryNav = [
@@ -73,9 +74,11 @@ const moreNav = [
   { name: "Fiqh & Laws", href: "/fiqh", icon: BookKey, description: "Islamic rulings and guidance" },
   { name: "Books", href: "/books", icon: Library, description: "Islamic library" },
   { name: "Learning Paths", href: "/paths", icon: GraduationCap, description: "Guided study journeys" },
+  { name: "Learning Center", href: "/learn", icon: GraduationCap, description: "Games, vocabulary, tajweed & daily challenges" },
   { name: "Lectures", href: "/lectures", icon: Video, description: "Watch and learn" },
   { name: "Dictionary", href: "/dictionary", icon: Search, description: "Quranic word meanings" },
   { name: "Parental Controls", href: "/parental", icon: ShieldCheck, description: "Keep young readers safe" },
+  { name: "About Us", href: "/about", icon: Users, description: "Why Quran Pro exists and how it helps you" },
 ];
 
 const pageIconMap: Record<string, React.ReactNode> = {
@@ -95,6 +98,7 @@ const pageIconMap: Record<string, React.ReactNode> = {
   goals: <Target className="h-5 w-5 text-white" />,
   reminders: <Sparkles className="h-5 w-5 text-white" />,
   assistant: <Sparkles className="h-5 w-5 text-white" />,
+  about: <Users className="h-5 w-5 text-white" />,
 };
 
 export function TopNav({ title, subtitle, theme, onThemeToggle, pageIcon }: TopNavProps) {

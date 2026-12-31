@@ -132,6 +132,7 @@ const reminders = [
 ];
 
 const learningResources = [
+  { name: "Learning Center", href: "/learn", icon: Sparkles, description: "Games, vocabulary, tajweed & daily challenges" },
   { name: "Memorize", href: "/memorize", icon: Brain, description: "Build and strengthen your hifz" },
   { name: "Hifz Planner", href: "/hifz", icon: Target, description: "Set a schedule that fits your day" },
   { name: "Learning Paths", href: "/paths", icon: GraduationCap, description: "Structured study journeys" },

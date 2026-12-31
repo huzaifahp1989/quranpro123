@@ -488,6 +488,10 @@ export default function QuranReader() {
 
   const handleReciterChange = (value: string) => {
     setSelectedReciter(value);
+    // Remember the choice as the app-wide default so opening any surah — e.g.
+    // from Home's "Popular Surahs", which carries no reciter — plays this qari
+    // instead of silently reverting to the stock default.
+    updateSettings({ defaultReciter: value });
     syncUrl({ reciter: value });
     setSeekTarget(null);
     // Resume at once with the newly chosen reciter instead of stopping and

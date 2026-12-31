@@ -368,3 +368,47 @@ export const dailyChallenges = pgTable("daily_challenges", {
 export const insertDailyChallengeSchema = createInsertSchema(dailyChallenges).omit({ id: true });
 export type InsertDailyChallenge = z.infer<typeof insertDailyChallengeSchema>;
 export type DailyChallenge = typeof dailyChallenges.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Adult Learning Center
+// ---------------------------------------------------------------------------
+
+// Aggregate learning profile: points, streak, badges and today's challenge flags.
+export const learningProgress = pgTable("learning_progress", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  totalPoints: integer("total_points").default(0).notNull(),
+  streakDays: integer("streak_days").default(0).notNull(),
+  lastActiveDay: varchar("last_active_day", { length: 10 }), // YYYY-MM-DD
+  badges: varchar("badges"), // JSON stringified array of badge ids
+  taskDay: varchar("task_day", { length: 10 }), // YYYY-MM-DD the tasks snapshot belongs to
+  tasks: varchar("tasks"), // JSON: { completeAyah, vocab, tajweed }
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertLearningProgressSchema = createInsertSchema(learningProgress).omit({ id: true, updatedAt: true });
+export type InsertLearningProgress = z.infer<typeof insertLearningProgressSchema>;
+export type LearningProgress = typeof learningProgress.$inferSelect;
+
+// Per-word spaced-repetition state for the Quranic vocabulary trainer.
+export const vocabProgress = pgTable("vocab_progress", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  wordId: varchar("word_id", { length: 160 }).notNull(),
+  arabic: varchar("arabic", { length: 160 }).notNull(),
+  transliteration: varchar("transliteration", { length: 160 }).notNull(),
+  meaning: varchar("meaning", { length: 255 }).notNull(),
+  repetitions: integer("repetitions").default(0).notNull(),
+  intervalDays: integer("interval_days").default(0).notNull(),
+  lapses: integer("lapses").default(0).notNull(),
+  reviewedCount: integer("reviewed_count").default(0).notNull(),
+  dueAt: timestamp("due_at"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("vocab_progress_user_id_idx").on(table.userId),
+  userWordUnique: uniqueIndex("vocab_progress_user_word_unique").on(table.userId, table.wordId),
+}));
+
+export const insertVocabProgressSchema = createInsertSchema(vocabProgress).omit({ id: true, updatedAt: true });
+export type InsertVocabProgress = z.infer<typeof insertVocabProgressSchema>;
+export type VocabProgress = typeof vocabProgress.$inferSelect;

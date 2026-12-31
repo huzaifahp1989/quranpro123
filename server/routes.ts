@@ -8,7 +8,8 @@ import {
   insertRecitationAttemptSchema,
   insertUserProgressSchema,
   insertQuizResultSchema,
-  insertDailyChallengeSchema
+  insertDailyChallengeSchema,
+  insertVocabProgressSchema
 } from "../shared/schema.js";
 import { randomUUID } from "crypto";
 
@@ -1393,6 +1394,308 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error updating user:", error);
       res.status(500).json({ error: "Failed to update user" });
+    }
+  });
+
+  // ============================================================================
+  // Adult Learning Center API
+  // ============================================================================
+
+  type LearningTaskKey = "completeAyah" | "vocab" | "tajweed";
+
+  const learningDayKey = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const shiftDay = (d: Date, delta: number) => {
+    const copy = new Date(d);
+    copy.setDate(copy.getDate() + delta);
+    return copy;
+  };
+
+  const parseJsonStringArray = (value: string | null | undefined): string[] => {
+    if (!value) return [];
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const computeBadges = (stats: {
+    rounds: number;
+    wordsReviewed: number;
+    tajweedPerfect: number;
+    streakDays: number;
+    totalPoints: number;
+  }): string[] => {
+    const badges: string[] = [];
+    if (stats.rounds >= 1) badges.push("first-step");
+    if (stats.rounds >= 10) badges.push("ayah-explorer");
+    if (stats.wordsReviewed >= 25) badges.push("word-collector");
+    if (stats.tajweedPerfect >= 1) badges.push("tajweed-master");
+    if (stats.streakDays >= 7) badges.push("week-warrior");
+    if (stats.totalPoints >= 500) badges.push("point-master");
+    return badges;
+  };
+
+  // Records a learning action: bumps points, advances the daily streak, ticks the
+  // matching daily-challenge task and re-evaluates achievements.
+  const recordLearningActivity = async (
+    userId: number,
+    opts: { points?: number; task?: LearningTaskKey }
+  ) => {
+    const now = new Date();
+    const today = learningDayKey(now);
+    const existing = await storage.getLearningProgress(userId);
+
+    let streakDays = existing?.streakDays ?? 0;
+    if (existing?.lastActiveDay !== today) {
+      const yesterday = learningDayKey(shiftDay(now, -1));
+      streakDays = existing?.lastActiveDay === yesterday ? streakDays + 1 : 1;
+    }
+
+    let tasks: Record<string, boolean> = {};
+    if (existing?.taskDay === today && existing.tasks) {
+      try {
+        tasks = JSON.parse(existing.tasks) || {};
+      } catch {
+        tasks = {};
+      }
+    }
+    if (opts.task) tasks[opts.task] = true;
+
+    const totalPoints = (existing?.totalPoints ?? 0) + (opts.points ?? 0);
+    const previousBadges = parseJsonStringArray(existing?.badges);
+
+    const base = {
+      userId,
+      totalPoints,
+      streakDays,
+      lastActiveDay: today,
+      taskDay: today,
+      tasks: JSON.stringify(tasks),
+    };
+    await storage.upsertLearningProgress({ ...base, badges: JSON.stringify(previousBadges) });
+
+    const [results, vocab] = await Promise.all([
+      storage.getQuizResults(userId),
+      storage.getVocabProgress(userId),
+    ]);
+    const wordsReviewed = vocab.reduce((sum, v) => sum + (v.reviewedCount || 0), 0);
+    const tajweedPerfect = results.filter(
+      (r) => r.quizTopic === "tajweed" && r.totalQuestions > 0 && r.score >= r.totalQuestions
+    ).length;
+    const badges = computeBadges({
+      rounds: results.length,
+      wordsReviewed,
+      tajweedPerfect,
+      streakDays,
+      totalPoints,
+    });
+
+    await storage.upsertLearningProgress({ ...base, badges: JSON.stringify(badges) });
+
+    return {
+      totalPoints,
+      streakDays,
+      tasks,
+      badges,
+      newBadges: badges.filter((b) => !previousBadges.includes(b)),
+    };
+  };
+
+  const buildLearningSummary = async (userId: number) => {
+    const [progress, results, vocab] = await Promise.all([
+      storage.getLearningProgress(userId),
+      storage.getQuizResults(userId),
+      storage.getVocabProgress(userId),
+    ]);
+
+    const today = learningDayKey(new Date());
+    let storedTasks: Record<string, boolean> = {};
+    if (progress?.taskDay === today && progress.tasks) {
+      try {
+        storedTasks = JSON.parse(progress.tasks) || {};
+      } catch {
+        storedTasks = {};
+      }
+    }
+
+    const wordsReviewed = vocab.reduce((sum, v) => sum + (v.reviewedCount || 0), 0);
+    const now = Date.now();
+    const wordsDue = vocab.filter((v) => !v.dueAt || new Date(v.dueAt).getTime() <= now).length;
+    const tajweedPerfect = results.filter(
+      (r) => r.quizTopic === "tajweed" && r.totalQuestions > 0 && r.score >= r.totalQuestions
+    ).length;
+
+    const totalPoints = progress?.totalPoints ?? 0;
+    const streakDays = progress?.streakDays ?? 0;
+    const badges = computeBadges({
+      rounds: results.length,
+      wordsReviewed,
+      tajweedPerfect,
+      streakDays,
+      totalPoints,
+    });
+
+    return {
+      userId,
+      totalPoints,
+      streakDays,
+      badges,
+      today: {
+        day: today,
+        completeAyah: !!storedTasks.completeAyah,
+        vocab: !!storedTasks.vocab,
+        tajweed: !!storedTasks.tajweed,
+      },
+      stats: {
+        rounds: results.length,
+        wordsReviewed,
+        wordsTracked: vocab.length,
+        wordsDue,
+        bestScore: results.reduce(
+          (best, r) =>
+            Math.max(best, r.totalQuestions > 0 ? Math.round((r.score / r.totalQuestions) * 100) : 0),
+          0
+        ),
+      },
+      vocab,
+      recent: results.slice(0, 5).map((r) => ({
+        id: r.id,
+        quizTopic: r.quizTopic,
+        score: r.score,
+        totalQuestions: r.totalQuestions,
+        date: r.date,
+      })),
+    };
+  };
+
+  app.get("/api/learning/summary/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      res.json(await buildLearningSummary(userId));
+    } catch (error: any) {
+      console.error("Error building learning summary:", error.message);
+      res.status(500).json({ error: "Failed to load learning summary" });
+    }
+  });
+
+  // Save a quiz/drill result (Complete-the-Ayah or Tajweed trainer).
+  app.post("/api/learning/result", async (req, res) => {
+    try {
+      const parsed = insertQuizResultSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid result data", details: parsed.error.errors });
+      }
+      const data = parsed.data;
+      const result = await storage.createQuizResult(data);
+      const activity = await recordLearningActivity(data.userId, {
+        points: Math.max(0, data.score),
+        task: data.quizTopic === "tajweed" ? "tajweed" : "completeAyah",
+      });
+      const summary = await buildLearningSummary(data.userId);
+      res.status(201).json({ result, activity, summary });
+    } catch (error: any) {
+      console.error("Error saving learning result:", error.message);
+      res.status(400).json({ error: error.message || "Invalid input" });
+    }
+  });
+
+  app.get("/api/learning/results/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      res.json(await storage.getQuizResults(userId));
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch learning results" });
+    }
+  });
+
+  app.get("/api/learning/vocab/:userId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      if (isNaN(userId)) return res.status(400).json({ error: "Invalid user ID" });
+      res.json(await storage.getVocabProgress(userId));
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to fetch vocabulary progress" });
+    }
+  });
+
+  // Record a spaced-repetition review for one vocabulary word.
+  app.post("/api/learning/vocab", async (req, res) => {
+    try {
+      const grade = req.body?.grade as string | undefined;
+      if (!grade || !["again", "hard", "good", "easy"].includes(grade)) {
+        return res.status(400).json({ error: "grade must be one of again|hard|good|easy" });
+      }
+
+      const parsed = insertVocabProgressSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid vocabulary data", details: parsed.error.errors });
+      }
+      const data = parsed.data;
+
+      const existingRows = await storage.getVocabProgress(data.userId);
+      const existing = existingRows.find((v) => v.wordId === data.wordId);
+
+      let repetitions = existing?.repetitions ?? 0;
+      let intervalDays = existing?.intervalDays ?? 0;
+      let lapses = existing?.lapses ?? 0;
+      const reviewedCount = (existing?.reviewedCount ?? 0) + 1;
+
+      const now = new Date();
+      const DAY_MS = 86_400_000;
+      let dueAt = now;
+      switch (grade) {
+        case "again":
+          lapses += 1;
+          repetitions = 0;
+          intervalDays = 0;
+          dueAt = new Date(now.getTime() + 60_000);
+          break;
+        case "hard":
+          repetitions += 1;
+          intervalDays = Math.max(1, Math.round((intervalDays || 1) * 1.5));
+          dueAt = new Date(now.getTime() + intervalDays * DAY_MS);
+          break;
+        case "good":
+          repetitions += 1;
+          intervalDays = intervalDays <= 0 ? 1 : intervalDays === 1 ? 3 : Math.round(intervalDays * 2);
+          dueAt = new Date(now.getTime() + intervalDays * DAY_MS);
+          break;
+        case "easy":
+          repetitions += 1;
+          intervalDays = intervalDays <= 0 ? 2 : Math.max(intervalDays + 1, Math.round(intervalDays * 2.5));
+          dueAt = new Date(now.getTime() + intervalDays * DAY_MS);
+          break;
+      }
+
+      const row = await storage.upsertVocabProgress({
+        userId: data.userId,
+        wordId: data.wordId,
+        arabic: data.arabic,
+        transliteration: data.transliteration,
+        meaning: data.meaning,
+        repetitions,
+        intervalDays,
+        lapses,
+        reviewedCount,
+        dueAt,
+      });
+
+      const activity = await recordLearningActivity(data.userId, { points: 2, task: "vocab" });
+      const summary = await buildLearningSummary(data.userId);
+      res.json({ vocab: row, activity, summary });
+    } catch (error: any) {
+      console.error("Error saving vocabulary review:", error.message);
+      res.status(400).json({ error: error.message || "Invalid input" });
     }
   });
 

@@ -183,7 +183,7 @@ function SurahPicker({
 }
 
 export default function Listen() {
-  const { settings, toggleTheme } = useSettings();
+  const { settings, updateSettings, toggleTheme } = useSettings();
   const { catalog, isLoading: isCatalogLoading } = useReciterCatalog();
 
   const [surahNumber, setSurahNumber] = useState(readInitialSurah);
@@ -338,6 +338,9 @@ export default function Listen() {
 
   const handleReciterChange = (value: string) => {
     setReciter(value);
+    // Persist the choice as the app-wide default so playing a surah elsewhere —
+    // e.g. from Home's "Popular Surahs" — uses this qari, not the stock default.
+    updateSettings({ defaultReciter: value });
     setSeekTarget(null);
     // Resume at once with the newly chosen reciter instead of stopping and
     // making the user press play again.

@@ -31,7 +31,13 @@ import {
   type QuizResult,
   type InsertQuizResult,
   type DailyChallenge,
-  type InsertDailyChallenge
+  type InsertDailyChallenge,
+  learningProgress,
+  vocabProgress,
+  type LearningProgress,
+  type InsertLearningProgress,
+  type VocabProgress,
+  type InsertVocabProgress
 } from "../shared/schema.js";
 import { db } from "./db.js";
 import { eq, and, desc } from "drizzle-orm";
@@ -80,6 +86,12 @@ export interface IStorage {
   
   getDailyChallenge(userId: number, date: Date): Promise<DailyChallenge | undefined>;
   updateDailyChallenge(challenge: InsertDailyChallenge): Promise<DailyChallenge>;
+
+  // Adult Learning Center Methods
+  getLearningProgress(userId: number): Promise<LearningProgress | undefined>;
+  upsertLearningProgress(progress: InsertLearningProgress): Promise<LearningProgress>;
+  getVocabProgress(userId: number): Promise<VocabProgress[]>;
+  upsertVocabProgress(progress: InsertVocabProgress): Promise<VocabProgress>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -346,6 +358,48 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
 
+  // Adult Learning Center Methods
+  async getLearningProgress(userId: number): Promise<LearningProgress | undefined> {
+    if (!db) return undefined;
+    const [row] = await db.select().from(learningProgress).where(eq(learningProgress.userId, userId));
+    return row || undefined;
+  }
+
+  async upsertLearningProgress(progress: InsertLearningProgress): Promise<LearningProgress> {
+    if (!db) throw new Error("Database not initialized");
+    const [row] = await db
+      .insert(learningProgress)
+      .values({ ...progress, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: learningProgress.userId,
+        set: { ...progress, updatedAt: new Date() },
+      })
+      .returning();
+    return row;
+  }
+
+  async getVocabProgress(userId: number): Promise<VocabProgress[]> {
+    if (!db) return [];
+    return await db
+      .select()
+      .from(vocabProgress)
+      .where(eq(vocabProgress.userId, userId))
+      .orderBy(desc(vocabProgress.updatedAt));
+  }
+
+  async upsertVocabProgress(progress: InsertVocabProgress): Promise<VocabProgress> {
+    if (!db) throw new Error("Database not initialized");
+    const [row] = await db
+      .insert(vocabProgress)
+      .values({ ...progress, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: [vocabProgress.userId, vocabProgress.wordId],
+        set: { ...progress, updatedAt: new Date() },
+      })
+      .returning();
+    return row;
+  }
+
   async updateUser(id: number, fields: Partial<User>): Promise<User> {
     if (!db) throw new Error("Database not initialized");
     const [row] = await db
@@ -370,6 +424,8 @@ export class MemStorage implements IStorage {
   private userProgress: UserProgress[] = [];
   private quizResults: QuizResult[] = [];
   private dailyChallenges: DailyChallenge[] = [];
+  private learningProgressRows: LearningProgress[] = [];
+  private vocabProgressRows: VocabProgress[] = [];
 
   private idCounter = {
     users: 1,
@@ -382,7 +438,9 @@ export class MemStorage implements IStorage {
     recitationAttempts: 1,
     userProgress: 1,
     quizResults: 1,
-    dailyChallenges: 1
+    dailyChallenges: 1,
+    learningProgress: 1,
+    vocabProgress: 1
   };
 
   constructor() {
@@ -655,6 +713,70 @@ export class MemStorage implements IStorage {
       this.dailyChallenges.push(newChallenge);
       return newChallenge;
     }
+  }
+
+  // Adult Learning Center Methods
+  async getLearningProgress(userId: number): Promise<LearningProgress | undefined> {
+    return this.learningProgressRows.find(p => p.userId === userId);
+  }
+
+  async upsertLearningProgress(progress: InsertLearningProgress): Promise<LearningProgress> {
+    const existingIndex = this.learningProgressRows.findIndex(p => p.userId === progress.userId);
+    if (existingIndex >= 0) {
+      const updated: LearningProgress = {
+        ...this.learningProgressRows[existingIndex],
+        ...progress,
+        updatedAt: new Date()
+      };
+      this.learningProgressRows[existingIndex] = updated;
+      return updated;
+    }
+    const newRow: LearningProgress = {
+      ...progress,
+      id: this.idCounter.learningProgress++,
+      totalPoints: progress.totalPoints ?? 0,
+      streakDays: progress.streakDays ?? 0,
+      lastActiveDay: progress.lastActiveDay ?? null,
+      badges: progress.badges ?? null,
+      taskDay: progress.taskDay ?? null,
+      tasks: progress.tasks ?? null,
+      updatedAt: new Date()
+    };
+    this.learningProgressRows.push(newRow);
+    return newRow;
+  }
+
+  async getVocabProgress(userId: number): Promise<VocabProgress[]> {
+    return this.vocabProgressRows
+      .filter(v => v.userId === userId)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  }
+
+  async upsertVocabProgress(progress: InsertVocabProgress): Promise<VocabProgress> {
+    const existingIndex = this.vocabProgressRows.findIndex(
+      v => v.userId === progress.userId && v.wordId === progress.wordId
+    );
+    if (existingIndex >= 0) {
+      const updated: VocabProgress = {
+        ...this.vocabProgressRows[existingIndex],
+        ...progress,
+        updatedAt: new Date()
+      };
+      this.vocabProgressRows[existingIndex] = updated;
+      return updated;
+    }
+    const newRow: VocabProgress = {
+      ...progress,
+      id: this.idCounter.vocabProgress++,
+      repetitions: progress.repetitions ?? 0,
+      intervalDays: progress.intervalDays ?? 0,
+      lapses: progress.lapses ?? 0,
+      reviewedCount: progress.reviewedCount ?? 0,
+      dueAt: progress.dueAt ?? null,
+      updatedAt: new Date()
+    };
+    this.vocabProgressRows.push(newRow);
+    return newRow;
   }
 
   async updateUser(id: number, fields: Partial<User>): Promise<User> {
