@@ -64,6 +64,25 @@ function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
+// Easy explanation payloads served by /api/surah-info and /api/juz-info.
+interface SurahOverview {
+  surah: number;
+  shortText: string;
+  text: string;
+  source: string;
+}
+
+interface JuzOverview {
+  juz: number;
+  name: string;
+  arabicName: string;
+  startSurah: number;
+  startAyah: number;
+  endSurah: number;
+  endAyah: number;
+  surahs: { number: number; shortText: string }[];
+}
+
 export default function QuranReader() {
   const { settings, updateSettings, toggleTheme } = useSettings();
   const theme = settings.theme;
@@ -107,6 +126,7 @@ export default function QuranReader() {
   const [noteTarget, setNoteTarget] = useState<number | null>(null);
   const [noteText, setNoteText] = useState("");
   const [noteTags, setNoteTags] = useState("");
+  const [overviewExpanded, setOverviewExpanded] = useState(false);
   const loggedRef = useRef<string>("");
 
   const ALQURAN_CLOUD_API = "https://api.alquran.cloud/v1";
@@ -128,6 +148,9 @@ export default function QuranReader() {
   const pendingReciterSeekRef = useRef(false);
   // Remember which untimed reciter we've already told the user about.
   const untimedWarnedRef = useRef<string | null>(null);
+  // Guards the live-follow highlight after we issue a seek: time reports from
+  // before the audio reaches the target would otherwise flash the wrong ayah.
+  const syncGuardRef = useRef<{ ms: number; until: number } | null>(null);
 
   // The timing dataset's offsets are only valid for its own audio file. When a
   // surah falls back to the mp3quran track, applying them would jump to the
@@ -349,6 +372,7 @@ export default function QuranReader() {
       const TAFSIR_NAMES: Record<string, string> = {
         "en-tafisr-ibn-kathir": "Tafsir Ibn Kathir",
         "en-tafsir-maarif-ul-quran": "Maariful Quran",
+        "en-tafsir-al-mukhtasar": "Easy Explanation (Al-Mukhtasar)",
         "en-al-jalalayn": "Tafsir Al-Jalalayn",
         "en-tafsir-ibn-abbas": "Tafsir Ibn Abbas",
       };
@@ -356,6 +380,7 @@ export default function QuranReader() {
         tafsirEdition,
         "en-tafisr-ibn-kathir",
         "en-tafsir-maarif-ul-quran",
+        "en-tafsir-al-mukhtasar",
         "en-al-jalalayn",
         "en-tafsir-ibn-abbas",
       ];
@@ -381,6 +406,34 @@ export default function QuranReader() {
       throw new Error("Tafseer not available for this verse");
     },
     enabled: selectedVerseForTafseer !== null && isTafseerOpen,
+  });
+
+  // Easy explanation — the selected surah's own overview (name, revelation,
+  // theme), shown above the ayat so the reader has context before diving in.
+  const { data: surahOverview, isLoading: isSurahOverviewLoading } = useQuery<SurahOverview>({
+    queryKey: ["surah-info", selectedSurah],
+    enabled: mode === "surah",
+    staleTime: 1000 * 60 * 60 * 24,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(`/api/surah-info/${selectedSurah}`);
+      if (!res.ok) throw new Error("Surah overview not available");
+      return res.json();
+    },
+  });
+
+  // Easy explanation — the selected Juz's overview: the surahs it spans, each
+  // with the one-line description used on the surah cards.
+  const { data: juzOverview, isLoading: isJuzOverviewLoading } = useQuery<JuzOverview>({
+    queryKey: ["juz-info", selectedJuz],
+    enabled: mode === "juz",
+    staleTime: 1000 * 60 * 60 * 24,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(`/api/juz-info/${selectedJuz}`);
+      if (!res.ok) throw new Error("Juz overview not available");
+      return res.json();
+    },
   });
 
   const handleTafsirEditionChange = (edition: string) => {
@@ -526,6 +579,7 @@ export default function QuranReader() {
     const ms = exactAyahOffsetMs(surahNo, ayahNo);
     if (ms != null) {
       seekKeyRef.current += 1;
+      syncGuardRef.current = { ms, until: Date.now() + 4000 };
       setSeekTarget({ ms, key: seekKeyRef.current });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -718,7 +772,33 @@ export default function QuranReader() {
       });
     }
     seekKeyRef.current += 1;
+    syncGuardRef.current = { ms: ms ?? 0, until: Date.now() + 4000 };
     setSeekTarget({ ms: ms ?? 0, key: seekKeyRef.current });
+  };
+
+  // Follow the recitation live: translate the elapsed time of a whole-surah
+  // track into the ayah being recited, so the reader highlights and scrolls to
+  // it — the same feel as the "Listen & Follow" page.
+  const handleRecitationTime = (seconds: number) => {
+    if (!isSurahReciter || mode !== "surah") return;
+    const ms = seconds * 1000;
+    const guard = syncGuardRef.current;
+    if (guard) {
+      // Hold the highlight still until the pending seek lands (or the guard
+      // times out), so a tapped ayah isn't briefly overridden by the old spot.
+      if (ms >= guard.ms - 400 || Date.now() > guard.until) syncGuardRef.current = null;
+      else return;
+    }
+    let active = 0;
+    for (let n = 1; n <= totalVerses; n++) {
+      const start = reciterTimings.startMsFor(selectedSurah, n);
+      if (start == null || start > ms) break;
+      active = n;
+    }
+    if (active >= 1 && active !== currentVerse) {
+      setCurrentVerse(active);
+      setSelectedVerseForTafseer(active);
+    }
   };
 
   const handleVerseClick = (position: number) => {
@@ -1318,6 +1398,105 @@ export default function QuranReader() {
           </header>
         )}
 
+        {/* Easy explanation — an overview of the surah or the Juz being read */}
+        {!focusMode &&
+          ((mode === "surah" && (isSurahOverviewLoading || surahOverview)) ||
+            (mode === "juz" && (isJuzOverviewLoading || juzOverview))) && (
+            <section
+              className="mb-8 rounded-2xl border border-primary/20 bg-primary/[0.04] p-5 shadow-card"
+              data-testid="section-easy-explanation"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-card">
+                  <Sparkles className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display text-base font-bold sm:text-lg">
+                    {mode === "surah"
+                      ? `About Surah ${currentSurah?.englishName ?? selectedSurah}`
+                      : `About Juz ${selectedJuz}${juzOverview?.arabicName ? ` · ${juzOverview.arabicName}` : ""}`}
+                  </h2>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Easy explanation
+                  </p>
+                </div>
+              </div>
+
+              {(mode === "surah" && isSurahOverviewLoading) || (mode === "juz" && isJuzOverviewLoading) ? (
+                <div className="mt-4 space-y-2" aria-hidden>
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-11/12" />
+                  <Skeleton className="h-4 w-4/5" />
+                </div>
+              ) : mode === "surah" && surahOverview ? (
+                <div className="mt-4 space-y-3">
+                  {surahOverview.shortText && (
+                    <p className="text-sm leading-relaxed text-muted-foreground">{surahOverview.shortText}</p>
+                  )}
+                  {overviewExpanded && surahOverview.text && (
+                    <div
+                      className="prose prose-sm max-w-none text-sm leading-relaxed text-card-foreground [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-base [&_h2]:font-bold"
+                      data-testid="text-surah-overview"
+                      dangerouslySetInnerHTML={{ __html: surahOverview.text }}
+                    />
+                  )}
+                  {surahOverview.text && (
+                    <button
+                      type="button"
+                      onClick={() => setOverviewExpanded((v) => !v)}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-sm font-semibold text-primary"
+                      aria-expanded={overviewExpanded}
+                      data-testid="btn-toggle-overview"
+                    >
+                      {overviewExpanded ? "Show less" : "Read full overview"}
+                      {overviewExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </button>
+                  )}
+                </div>
+              ) : mode === "juz" && juzOverview ? (
+                <div className="mt-4">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    Juz {juzOverview.juz} ({juzOverview.name}) runs from{" "}
+                    <span className="font-medium text-foreground">
+                      Surah {juzOverview.startSurah}:{juzOverview.startAyah}
+                    </span>{" "}
+                    to{" "}
+                    <span className="font-medium text-foreground">
+                      Surah {juzOverview.endSurah}:{juzOverview.endAyah}
+                    </span>
+                    , covering {juzOverview.surahs.length} surah
+                    {juzOverview.surahs.length === 1 ? "" : "s"}.
+                  </p>
+                  {overviewExpanded && (
+                    <ul className="mt-3 space-y-2">
+                      {juzOverview.surahs.map((s) => (
+                        <li key={s.number} className="rounded-xl border border-border/60 bg-background/60 p-3">
+                          <p className="text-sm font-semibold">
+                            {s.number}.{" "}
+                            {surahs?.find((x) => x.number === s.number)?.englishName ?? `Surah ${s.number}`}
+                          </p>
+                          {s.shortText && (
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{s.shortText}</p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOverviewExpanded((v) => !v)}
+                    className="mt-3 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-sm font-semibold text-primary"
+                    aria-expanded={overviewExpanded}
+                    data-testid="btn-toggle-overview"
+                  >
+                    {overviewExpanded ? "Hide surah list" : "See the surahs in this Juz"}
+                    {overviewExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  </button>
+                </div>
+              ) : null}
+            </section>
+          )}
+
         {/* Continue reading */}
         {lastRead && (lastRead.surah !== selectedSurah || lastRead.ayah !== currentVerse) && !focusMode && (
           <div className="mb-8 flex flex-col items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] p-4 sm:flex-row">
@@ -1502,6 +1681,7 @@ export default function QuranReader() {
           shouldAutoPlay={shouldAutoPlay}
           isPlaying={isAudioPlaying}
           hasBottomNav={true}
+          onTimeUpdate={handleRecitationTime}
           onClose={() => {
             setIsPlayerVisible(false);
             setIsAudioPlaying(false);

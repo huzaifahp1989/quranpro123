@@ -260,6 +260,13 @@ export default function Home() {
                   <Headphones className="h-4 w-4" />
                   Listen to Quran
                 </LinkButton>
+                <LinkButton
+                  href="/listen-sync"
+                  className="h-12 border border-white/25 bg-white/10 px-6 text-white backdrop-blur hover:bg-white/20"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Follow Along
+                </LinkButton>
               </div>
 
               <dl className="mt-7 grid max-w-lg grid-cols-3 gap-3 border-t border-white/15 pt-5 sm:mt-10 sm:gap-4 sm:pt-6">

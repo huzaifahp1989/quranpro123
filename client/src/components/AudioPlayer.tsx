@@ -61,6 +61,8 @@ interface AudioPlayerProps {
   /** Bump to force playback to (re)start immediately — fired on every ayah tap
    * and reciter switch so there is no silence before the audio begins. */
   playToken?: number;
+  /** Reports the live playback position (seconds) so callers can follow along. */
+  onTimeUpdate?: (currentTimeSeconds: number) => void;
 }
 
 export function AudioPlayer({
@@ -87,6 +89,7 @@ export function AudioPlayer({
   seekTarget,
   fallbackAudioUrl,
   playToken,
+  onTimeUpdate,
   visible = true,
 }: AudioPlayerProps & { visible?: boolean }) {
   const { catalog } = useReciterCatalog();
@@ -114,6 +117,11 @@ export function AudioPlayer({
   const fallbackUrlRef = useRef<string | null>(null);
   /** True once we're playing a file the ayah offsets don't apply to. */
   const seekSuppressedRef = useRef(false);
+  /** Latest onTimeUpdate callback, kept in a ref so the listener never re-binds. */
+  const onTimeUpdateRef = useRef(onTimeUpdate);
+  useEffect(() => {
+    onTimeUpdateRef.current = onTimeUpdate;
+  }, [onTimeUpdate]);
 
   // Sync internal playing state with external state from parent
   useEffect(() => {
@@ -239,7 +247,10 @@ export function AudioPlayer({
     const audio = audioRef.current;
     if (!audio) return;
 
-    const handleTimeUpdate = () => setCurrentTime(audio.currentTime);
+    const handleTimeUpdate = () => {
+      setCurrentTime(audio.currentTime);
+      onTimeUpdateRef.current?.(audio.currentTime);
+    };
     const handleDurationChange = () => setDuration(audio.duration);
     const handleEnded = () => {
       if (repeatMode === "ayah") {

@@ -43,7 +43,11 @@ const DATA_HOSTS = new Set([
   "api.quran.com",
 ]);
 
-const FONT_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com"]);
+const FONT_HOSTS = new Set([
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+  "static.qurancdn.com",
+]);
 
 // Same-origin API routes that are deterministic per URL and safe to cache.
 const API_OFFLINE_PREFIXES = ["/api/juz/", "/api/surah/", "/api/surahs"];

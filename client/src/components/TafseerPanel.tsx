@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 const TAFSIR_EDITIONS = [
   { value: "en-tafisr-ibn-kathir", label: "Tafsir Ibn Kathir" },
   { value: "en-tafsir-maarif-ul-quran", label: "Maariful Quran" },
+  { value: "en-tafsir-al-mukhtasar", label: "Easy Explanation (Al-Mukhtasar)" },
   { value: "en-al-jalalayn", label: "Tafsir Al-Jalalayn" },
   { value: "en-tafsir-ibn-abbas", label: "Tafsir Ibn Abbas" },
 ] as const;

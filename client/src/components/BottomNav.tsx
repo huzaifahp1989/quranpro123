@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Headphones, Home, Bookmark, LayoutGrid } from "lucide-react";
+import { BookOpen, Headphones, Home, Bookmark, LayoutGrid, Sparkles } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,7 @@ const navItems = [
   { name: "Home", href: "/", icon: Home },
   { name: "Read", href: "/read", icon: BookOpen },
   { name: "Listen", href: "/listen", icon: Headphones },
+  { name: "Follow Along", href: "/listen-sync", icon: Sparkles },
   { name: "Bookmarks", href: "/bookmarks", icon: Bookmark },
   { name: "More", href: "/menu", icon: LayoutGrid },
 ];

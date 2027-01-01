@@ -1,10 +1,16 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { availableReciters } from "@shared/schema";
+import {
+  AYAH_TIMINGS_INDEX_KEY,
+  fetchReciterIndex,
+  isReciterTimed,
+} from "./ayah-timings";
 
 // The app draws recitations from two sources:
-//  1. islamic.network (the original 17) — one MP3 per ayah, perfect for ayah-by-ayah playback.
-//  2. mp3quran.net (200+) — one MP3 per *surah*, so these play a whole surah at a time.
+//  1. islamic.network — one MP3 per ayah, perfect for ayah-by-ayah playback.
+//  2. mp3quran.net — one MP3 per *surah*. Only the ones we can follow ayah-by-ayah
+//     (full Quran + per-ayah timings) are kept, so every reciter tracks the ayaat.
 // This module unifies both into a single catalogue so every screen can offer them.
 
 export type ReciterSource = "ayah" | "surah";
@@ -60,6 +66,9 @@ function pickMoshaf(moshaf: Mp3quranMoshaf[]): Mp3quranMoshaf | undefined {
   })[0];
 }
 
+/** The Quran has 114 surahs; anything less is an incomplete recitation. */
+const FULL_QURAN_SURAH_TOTAL = 114;
+
 // "Rewayat Hafs A'n Assem - Murattal" -> "Hafs A'n Assem · Murattal"
 function cleanStyle(name: string | undefined): string | undefined {
   if (!name) return undefined;
@@ -76,6 +85,8 @@ export function normalizeMp3quranReciters(reciters: Mp3quranReciter[]): CatalogR
     .map((r): CatalogReciter | null => {
       const moshaf = pickMoshaf(r.moshaf);
       if (!moshaf?.server) return null;
+      // Drop reciters whose most complete recitation isn't the whole Quran.
+      if (moshaf.surah_total < FULL_QURAN_SURAH_TOTAL) return null;
       return {
         identifier: `${MP3QURAN_PREFIX}${r.id}`,
         name: r.name,
@@ -100,7 +111,9 @@ async function fetchMp3quranReciters(): Promise<CatalogReciter[]> {
 
 /**
  * Merged reciter catalogue: the 17 ayah-synced reciters (available immediately)
- * plus 200+ whole-surah reciters fetched from mp3quran and cached for a day.
+ * plus whole-surah reciters that (a) recite the full Quran and (b) the timings
+ * dataset covers — so their recitation can be followed ayah-by-ayah. Reciters
+ * failing either test are dropped. Cached for a day.
  */
 export function useReciterCatalog() {
   const { data, isLoading } = useQuery<CatalogReciter[]>({
@@ -111,12 +124,21 @@ export function useReciterCatalog() {
     retry: 1,
   });
 
-  const catalog = useMemo<CatalogReciter[]>(
-    () => [...AYAH_RECITERS, ...(data ?? [])],
-    [data]
-  );
+  // Same query key as the timing hooks, so this reuses one shared index fetch.
+  const { data: timingIndex, isLoading: isIndexLoading } = useQuery<Map<string, string>>({
+    queryKey: AYAH_TIMINGS_INDEX_KEY,
+    staleTime: 1000 * 60 * 60 * 24,
+    gcTime: 1000 * 60 * 60 * 24,
+    queryFn: fetchReciterIndex,
+    retry: 1,
+  });
 
-  return { catalog, isLoading };
+  const catalog = useMemo<CatalogReciter[]>(() => {
+    const synced = (data ?? []).filter((r) => isReciterTimed(r.name, timingIndex));
+    return [...AYAH_RECITERS, ...synced];
+  }, [data, timingIndex]);
+
+  return { catalog, isLoading: isLoading || isIndexLoading };
 }
 
 export function findReciter(

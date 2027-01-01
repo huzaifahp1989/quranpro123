@@ -58,6 +58,7 @@ const primaryNav = [
 ];
 
 const moreNav = [
+  { name: "Listen & Follow", href: "/listen-sync", icon: Headphones, description: "Follow the recitation ayah by ayah with the Quran text" },
   { name: "Offline Downloads", href: "/offline", icon: CloudDownload, description: "Save the full Quran for offline reading & listening" },
   { name: "30 Juz", href: "/juz", icon: Layers, description: "Browse the Quran by its 30 parts" },
   { name: "Translations", href: "/translations", icon: Languages, description: "Explore Quran translations" },

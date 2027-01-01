@@ -9,7 +9,8 @@ import {
   insertUserProgressSchema,
   insertQuizResultSchema,
   insertDailyChallengeSchema,
-  insertVocabProgressSchema
+  insertVocabProgressSchema,
+  allJuz
 } from "../shared/schema.js";
 import { randomUUID } from "crypto";
 
@@ -29,6 +30,25 @@ function getFromCache(key: string) {
 
 function setCache(key: string, data: any) {
   cache.set(key, { data, timestamp: Date.now() });
+}
+
+// Runs async work over a list with a bounded number of in-flight tasks, so a
+// Juz overview (which spans up to 37 surahs) doesn't fire them all at once.
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let cursor = 0;
+  const workers = new Array(Math.min(limit, items.length || 1)).fill(0).map(async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await fn(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 // ---------- Full-Quran search index (Arabic + English + Urdu) ----------
@@ -540,6 +560,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const TAFSIR_NAMES: Record<string, string> = {
         "en-tafisr-ibn-kathir": "Tafsir Ibn Kathir",
         "en-tafsir-maarif-ul-quran": "Maariful Quran",
+        "en-tafsir-al-mukhtasar": "Easy Explanation (Al-Mukhtasar)",
         "en-al-jalalayn": "Tafsir Al-Jalalayn",
         "en-tafsir-ibn-abbas": "Tafsir Ibn Abbas",
       };
@@ -549,6 +570,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         requestedEdition,
         "en-tafisr-ibn-kathir",
         "en-tafsir-maarif-ul-quran",
+        "en-tafsir-al-mukhtasar",
         "en-al-jalalayn",
         "en-tafsir-ibn-abbas",
       ];
@@ -572,8 +594,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
             { timeout: 10000 }
           );
 
-          if (response.data && response.data.ayahs && Array.isArray(response.data.ayahs)) {
-            const ayahTafsir = response.data.ayahs.find((t: any) => t.ayah === ayahNum);
+          // Editions in this dataset ship in two shapes: a bare array of
+          // {ayah, surah, text} (Ibn Kathir, Maariful Quran, Al-Mukhtasar) or an
+          // object wrapping the same array under `ayahs` (Al-Jalalayn, Ibn Abbas).
+          // Accept both, otherwise the requested edition is never matched and the
+          // route silently falls through to whichever edition still parses.
+          const rawData = response.data;
+          const ayahList: any[] | null = Array.isArray(rawData)
+            ? rawData
+            : Array.isArray(rawData?.ayahs)
+              ? rawData.ayahs
+              : null;
+
+          if (ayahList) {
+            const ayahTafsir = ayahList.find((t: any) => t.ayah === ayahNum);
             
             if (ayahTafsir && ayahTafsir.text) {
               const tafseer = {
@@ -600,6 +634,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error fetching tafseer:", error.message);
       res.status(500).json({ error: "Failed to fetch tafseer" });
+    }
+  });
+
+  // Easy explanation — a plain-language overview of a whole surah (its name,
+  // place and period of revelation and its theme) so readers get an accessible
+  // introduction, not just per-ayah commentary.
+  app.get("/api/surah-info/:surahNumber", async (req, res) => {
+    try {
+      const surahNum = parseInt(req.params.surahNumber);
+      if (isNaN(surahNum) || surahNum < 1 || surahNum > 114) {
+        return res.status(400).json({ error: "Invalid surah number" });
+      }
+
+      const cacheKey = `surah-info-${surahNum}`;
+      const cached = getFromCache(cacheKey);
+      if (cached) return res.json(cached);
+
+      const response = await axios.get(
+        `https://api.quran.com/api/v4/chapters/${surahNum}/info?language=en`,
+        { timeout: 10000 }
+      );
+      const info = response.data?.chapter_info;
+      if (!info) {
+        return res.status(404).json({ error: "Surah overview not available" });
+      }
+
+      const payload = {
+        surah: surahNum,
+        shortText: info.short_text || "",
+        text: info.text || "",
+        source: info.source || "api.quran.com",
+      };
+      setCache(cacheKey, payload);
+      res.json(payload);
+    } catch (error: any) {
+      console.error("Error fetching surah info:", error.message);
+      res.status(500).json({ error: "Failed to fetch surah overview" });
+    }
+  });
+
+  // Easy explanation — an overview of a Juz: the surahs it spans, each with the
+  // one-line description used on the surah cards. Built from the shared Juz
+  // ranges so we don't depend on a separate per-juz dataset.
+  app.get("/api/juz-info/:juzNumber", async (req, res) => {
+    try {
+      const juzNum = parseInt(req.params.juzNumber);
+      if (isNaN(juzNum) || juzNum < 1 || juzNum > 30) {
+        return res.status(400).json({ error: "Invalid juz number" });
+      }
+      const juz = allJuz[juzNum - 1];
+      if (!juz) return res.status(404).json({ error: "Juz not found" });
+
+      const cacheKey = `juz-info-${juzNum}`;
+      const cached = getFromCache(cacheKey);
+      if (cached) return res.json(cached);
+
+      const surahNumbers: number[] = [];
+      for (let n = juz.startSurah; n <= juz.endSurah; n++) surahNumbers.push(n);
+
+      const surahs = await mapWithConcurrency(surahNumbers, 6, async (n) => {
+        try {
+          const response = await axios.get(
+            `https://api.quran.com/api/v4/chapters/${n}/info?language=en`,
+            { timeout: 10000 }
+          );
+          return { number: n, shortText: response.data?.chapter_info?.short_text || "" };
+        } catch {
+          return { number: n, shortText: "" };
+        }
+      });
+
+      const payload = {
+        juz: juzNum,
+        name: juz.name,
+        arabicName: juz.arabicName || "",
+        startSurah: juz.startSurah,
+        startAyah: juz.startAyah,
+        endSurah: juz.endSurah,
+        endAyah: juz.endAyah,
+        surahs,
+      };
+      setCache(cacheKey, payload);
+      res.json(payload);
+    } catch (error: any) {
+      console.error("Error fetching juz info:", error.message);
+      res.status(500).json({ error: "Failed to fetch juz overview" });
     }
   });
 

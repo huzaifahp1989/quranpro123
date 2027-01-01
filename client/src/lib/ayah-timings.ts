@@ -67,6 +67,19 @@ const RECITER_ID_ALIASES: Record<string, string> = {
   alijaber: "ali-jabir",
 };
 
+/**
+ * Dataset ids whose audio host no longer serves the files the offsets were
+ * measured against — the host returns 404, so playback falls back to a
+ * different recording and any seek/highlight lands on the wrong ayah. Treating
+ * these as untimed keeps the catalogue honest: their recitations are not offered
+ * as ayah-synced instead of drifting.
+ */
+const DEAD_AUDIO_IDS = new Set(["maher-al-muaqily", "ahmad-alnufais"]);
+
+function isDeadAudioId(id: string | undefined | null): boolean {
+  return !!id && DEAD_AUDIO_IDS.has(id);
+}
+
 /** Resolves a reciter name to a dataset id, via the index or the alias table. */
 function resolveDatasetId(
   reciterName: string | undefined | null,
@@ -74,7 +87,20 @@ function resolveDatasetId(
 ): string | null {
   const key = normalizeReciterName(reciterName);
   if (!key) return null;
-  return index.get(key) ?? RECITER_ID_ALIASES[key] ?? null;
+  const id = index.get(key) ?? RECITER_ID_ALIASES[key] ?? null;
+  return isDeadAudioId(id) ? null : id;
+}
+
+/**
+ * True when the timings dataset covers this reciter, so its recitation can be
+ * followed ayah-by-ayah. Used to keep the catalogue to reciters we can sync.
+ */
+export function isReciterTimed(
+  reciterName: string | undefined | null,
+  index: Map<string, string> | undefined
+): boolean {
+  if (!index) return false;
+  return resolveDatasetId(reciterName, index) !== null;
 }
 
 /** A pending "jump to this offset" request for the player. */
@@ -108,7 +134,7 @@ const UNTRACKED: ReciterTimings = {
 };
 
 /** Loads the dataset index once and maps normalised reciter name -> dataset id. */
-async function fetchReciterIndex(): Promise<Map<string, string>> {
+export async function fetchReciterIndex(): Promise<Map<string, string>> {
   const res = await fetch(INDEX_URL);
   if (!res.ok) throw new Error("Failed to load ayah timing index");
   const json = await res.json();
@@ -139,8 +165,13 @@ export function useTimedReciterNames(): Set<string> {
     queryFn: fetchReciterIndex,
   });
   return useMemo(() => {
-    const set = new Set(data ? data.keys() : []);
-    for (const key of Object.keys(RECITER_ID_ALIASES)) set.add(key);
+    const set = new Set<string>();
+    data?.forEach((id, name) => {
+      if (!isDeadAudioId(id)) set.add(name);
+    });
+    for (const [key, id] of Object.entries(RECITER_ID_ALIASES)) {
+      if (!isDeadAudioId(id)) set.add(key);
+    }
     return set;
   }, [data]);
 }

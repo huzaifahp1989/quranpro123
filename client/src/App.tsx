@@ -25,6 +25,7 @@ import Settings from "@/pages/Settings";
 import HifzPlanner from "@/pages/HifzPlanner";
 import Notes from "@/pages/Notes";
 import Listen from "@/pages/Listen";
+import ListenSync from "@/pages/ListenSync";
 import Reciters from "@/pages/Reciters";
 import Bookmarks from "@/pages/Bookmarks";
 import JuzIndex from "@/pages/JuzIndex";
@@ -44,6 +45,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/read" component={QuranReader} />
       <Route path="/listen" component={Listen} />
+      <Route path="/listen-sync" component={ListenSync} />
       <Route path="/reciters" component={Reciters} />
       <Route path="/bookmarks" component={Bookmarks} />
       <Route path="/juz" component={JuzIndex} />

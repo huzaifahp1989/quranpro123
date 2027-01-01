@@ -18,6 +18,7 @@ import { useTimedReciterNames, normalizeReciterName } from "@/lib/ayah-timings";
 const TAFSIR_EDITIONS = [
   { id: "en-tafisr-ibn-kathir", name: "Tafsir Ibn Kathir" },
   { id: "en-tafsir-maarif-ul-quran", name: "Maariful Quran" },
+  { id: "en-tafsir-al-mukhtasar", name: "Easy Explanation (Al-Mukhtasar)" },
   { id: "en-al-jalalayn", name: "Tafsir Al-Jalalayn" },
   { id: "en-tafsir-ibn-abbas", name: "Tafsir Ibn Abbas" },
 ];

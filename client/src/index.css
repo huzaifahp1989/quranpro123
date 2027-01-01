@@ -2,6 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+/* KFGQPC Uthmanic Hafs — the standard Madinah Mushaf typeface used for the
+   Uthmani script, so the Arabic text renders exactly as a printed Quran.
+   Served from the Quran.com font CDN with permissive CORS. */
+@font-face {
+  font-family: "KFGQPC Uthmanic Hafs";
+  src: url("https://static.qurancdn.com/fonts/quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2")
+    format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer utilities {
   .pb-safe {
     padding-bottom: constant(safe-area-inset-bottom);
@@ -103,7 +115,7 @@
   --font-sans: 'Inter', sans-serif;
   --font-serif: 'Source Serif Pro', serif;
   --font-mono: 'IBM Plex Mono', monospace;
-  --font-arabic: 'Noto Naskh Arabic', 'Amiri Quran', 'Scheherazade New', serif;
+  --font-arabic: 'KFGQPC Uthmanic Hafs', 'Noto Naskh Arabic', 'Amiri Quran', 'Scheherazade New', serif;
   --font-display: 'Reem Kufi', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --radius: 0.875rem; /* 8px */
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0.00);

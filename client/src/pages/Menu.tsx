@@ -28,6 +28,7 @@ export default function Menu() {
   const menuItems = [
     { name: "Read Quran", href: "/read", icon: Home, description: "Read the Noble Quran with translation and audio" },
     { name: "Listen", href: "/listen", icon: Headphones, description: "Continuous recitation with a full player" },
+    { name: "Listen & Follow", href: "/listen-sync", icon: Sparkles, description: "Follow the recitation ayah by ayah with the Quran text" },
     { name: "Offline Downloads", href: "/offline", icon: CloudDownload, description: "Save the full Quran for offline reading & listening" },
     { name: "All Surahs", href: "/surahs", icon: Library, description: "Browse all 114 Surahs of the Quran" },
     { name: "30 Juz", href: "/juz", icon: Layers, description: "Read the Quran part by part" },
