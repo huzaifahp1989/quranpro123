@@ -209,6 +209,20 @@ export default function ListenSync() {
 
   const reciterTimings = useReciterTimings(activeReciter?.name, isSurahReciter);
 
+  // A whole-surah reciter the catalogue no longer offers (a stale link, or one
+  // whose dataset coverage wasn't complete so it can't be followed ayah-by-ayah)
+  // would leave playback with no audio. Fall back to the default reciter so
+  // every ayah still plays in a reciter's own voice.
+  useEffect(() => {
+    if (isCatalogLoading) return;
+    if (!isSurahReciterId(reciter)) return;
+    if (findReciter(catalog, reciter)) return;
+    const fallback =
+      findReciter(catalog, settings.defaultReciter)?.identifier ?? catalog[0]?.identifier;
+    if (fallback && fallback !== reciter) setReciter(fallback);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, isCatalogLoading, reciter]);
+
   // The dataset's offsets are only valid for its own audio file, so tracked
   // reciters stream that file — otherwise the seek lands on the wrong ayah.
   const datasetSurahAudioUrl = isSurahReciter ? reciterTimings.audioUrlFor(surahNumber) : null;

@@ -158,6 +158,20 @@ export default function QuranReader() {
   const exactAyahOffsetMs = (surahNo: number, ayahNo: number): number | null =>
     reciterTimings.audioUrlFor(surahNo) ? reciterTimings.startMsFor(surahNo, ayahNo) : null;
 
+  // A whole-surah reciter the catalogue no longer offers (a stale link, or one
+  // whose dataset coverage wasn't complete so it can't be followed ayah-by-ayah)
+  // would leave playback with no audio. Fall back to the default reciter so
+  // every ayah still plays in a reciter's own voice.
+  useEffect(() => {
+    if (isCatalogLoading) return;
+    if (!isSurahReciterId(selectedReciter)) return;
+    if (findReciter(catalog, selectedReciter)) return;
+    const fallback =
+      findReciter(catalog, settings.defaultReciter)?.identifier ?? catalog[0]?.identifier;
+    if (fallback && fallback !== selectedReciter) setSelectedReciter(fallback);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, isCatalogLoading, selectedReciter]);
+
   // Floating "back to top" helper: lets readers jump straight back up to the
   // controls (surah, reciter, jump-to-ayah) from deep inside a long surah.
   const pageRootRef = useRef<HTMLDivElement>(null);

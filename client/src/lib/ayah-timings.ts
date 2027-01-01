@@ -21,9 +21,32 @@ const ONE_DAY = 1000 * 60 * 60 * 24;
 
 export const AYAH_TIMINGS_INDEX_KEY = ["ayah-timings", "index"] as const;
 
+/** Raw shape of one entry in the dataset's `data/reciters.json`. */
 interface DatasetIndexEntry {
   id: string;
   name: string;
+  /** Surahs the dataset has *complete* ayah timings for; 114 = whole Quran. */
+  complete_timed_surah_count?: number;
+  /** Host serving the dataset's own audio — offsets are valid only against it. */
+  audio_host?: string;
+}
+
+/** A reciter the dataset can follow ayah-by-ayah, resolved from the index. */
+export interface ReciterIndexEntry {
+  id: string;
+  /** Surahs with complete ayah timings (114 = full Quran). */
+  completeTimedSurahCount: number;
+  /** Host for the dataset's own audio, used to reject dead hosts. */
+  audioHost: string;
+}
+
+/**
+ * The timings index, keyed both by normalised name (to match the mp3quran
+ * catalogue) and by dataset id (to resolve the curated alias table).
+ */
+export interface ReciterTimingsIndex {
+  byName: Map<string, ReciterIndexEntry>;
+  byId: Map<string, ReciterIndexEntry>;
 }
 
 interface DatasetSurah {
@@ -68,39 +91,56 @@ const RECITER_ID_ALIASES: Record<string, string> = {
 };
 
 /**
- * Dataset ids whose audio host no longer serves the files the offsets were
- * measured against — the host returns 404, so playback falls back to a
- * different recording and any seek/highlight lands on the wrong ayah. Treating
- * these as untimed keeps the catalogue honest: their recitations are not offered
- * as ayah-synced instead of drifting.
+ * The Quran has 114 surahs. A reciter only counts as ayah-syncable when the
+ * dataset has *complete* timings for all of them — a partial set means popular
+ * surahs are missing, so a tapped ayah there would play from the start of the
+ * surah instead of its own verse. The index reports this per reciter, so we
+ * filter on it rather than guessing.
  */
-const DEAD_AUDIO_IDS = new Set(["maher-al-muaqily", "ahmad-alnufais"]);
+const FULL_QURAN_SURAH_COUNT = 114;
 
-function isDeadAudioId(id: string | undefined | null): boolean {
-  return !!id && DEAD_AUDIO_IDS.has(id);
+/**
+ * Hosts that no longer serve the files the offsets were measured against (404),
+ * so playback falls back to a different recording and any seek/highlight lands
+ * on the wrong ayah. Reciters on these hosts are not offered as ayah-synced.
+ */
+const DEAD_AUDIO_HOSTS = new Set(["audio-cdn.tarteel.ai"]);
+
+/** True when the dataset can follow this reciter across the whole Quran. */
+function isIndexEntryUsable(entry: ReciterIndexEntry | undefined | null): boolean {
+  if (!entry) return false;
+  if (entry.completeTimedSurahCount < FULL_QURAN_SURAH_COUNT) return false;
+  if (entry.audioHost && DEAD_AUDIO_HOSTS.has(entry.audioHost)) return false;
+  return true;
 }
 
-/** Resolves a reciter name to a dataset id, via the index or the alias table. */
-function resolveDatasetId(
+/** Resolves a reciter name to a usable dataset entry, via the index or aliases. */
+function resolveIndexEntry(
   reciterName: string | undefined | null,
-  index: Map<string, string>
-): string | null {
+  index: ReciterTimingsIndex | undefined
+): ReciterIndexEntry | null {
+  if (!index) return null;
   const key = normalizeReciterName(reciterName);
   if (!key) return null;
-  const id = index.get(key) ?? RECITER_ID_ALIASES[key] ?? null;
-  return isDeadAudioId(id) ? null : id;
+  const direct = index.byName.get(key);
+  if (direct) return isIndexEntryUsable(direct) ? direct : null;
+  const aliasId = RECITER_ID_ALIASES[key];
+  if (!aliasId) return null;
+  const viaAlias = index.byId.get(aliasId);
+  return viaAlias && isIndexEntryUsable(viaAlias) ? viaAlias : null;
 }
 
 /**
- * True when the timings dataset covers this reciter, so its recitation can be
- * followed ayah-by-ayah. Used to keep the catalogue to reciters we can sync.
+ * True when the timings dataset covers this reciter *across the whole Quran*,
+ * so every ayah can be followed in the reciter's own voice. Used to keep the
+ * catalogue to reciters we can fully sync (partial coverage is dropped, else
+ * popular surahs would have no timings and play from the start).
  */
 export function isReciterTimed(
   reciterName: string | undefined | null,
-  index: Map<string, string> | undefined
+  index: ReciterTimingsIndex | undefined
 ): boolean {
-  if (!index) return false;
-  return resolveDatasetId(reciterName, index) !== null;
+  return resolveIndexEntry(reciterName, index) !== null;
 }
 
 /** A pending "jump to this offset" request for the player. */
@@ -133,8 +173,8 @@ const UNTRACKED: ReciterTimings = {
   isTracked: false,
 };
 
-/** Loads the dataset index once and maps normalised reciter name -> dataset id. */
-export async function fetchReciterIndex(): Promise<Map<string, string>> {
+/** Loads the dataset index once and maps it by normalised name and by id. */
+export async function fetchReciterIndex(): Promise<ReciterTimingsIndex> {
   const res = await fetch(INDEX_URL);
   if (!res.ok) throw new Error("Failed to load ayah timing index");
   const json = await res.json();
@@ -143,21 +183,33 @@ export async function fetchReciterIndex(): Promise<Map<string, string>> {
     : Array.isArray(json)
       ? json
       : [];
-  const map = new Map<string, string>();
+  const byName = new Map<string, ReciterIndexEntry>();
+  const byId = new Map<string, ReciterIndexEntry>();
   for (const entry of list) {
+    if (!entry?.id) continue;
+    const resolved: ReciterIndexEntry = {
+      id: entry.id,
+      completeTimedSurahCount:
+        typeof entry.complete_timed_surah_count === "number"
+          ? entry.complete_timed_surah_count
+          : 0,
+      audioHost: entry.audio_host ?? "",
+    };
+    if (!byId.has(entry.id)) byId.set(entry.id, resolved);
     const key = normalizeReciterName(entry?.name);
-    if (key && entry?.id && !map.has(key)) map.set(key, entry.id);
+    if (key && !byName.has(key)) byName.set(key, resolved);
   }
-  return map;
+  return { byName, byId };
 }
 
 /**
- * Normalised names of every reciter the timings dataset covers, so reciter
- * pickers can flag which whole-surah reciters jump to an exact ayah. Shares the
- * index query with `useReciterTimings` (same key, so only one network call).
+ * Normalised names of every reciter the timings dataset *fully* covers, so
+ * reciter pickers can flag which whole-surah reciters jump to an exact ayah.
+ * Shares the index query with `useReciterTimings` (same key, so only one
+ * network call).
  */
 export function useTimedReciterNames(): Set<string> {
-  const { data } = useQuery<Map<string, string>>({
+  const { data } = useQuery<ReciterTimingsIndex>({
     queryKey: AYAH_TIMINGS_INDEX_KEY,
     staleTime: ONE_DAY,
     gcTime: ONE_DAY,
@@ -166,11 +218,12 @@ export function useTimedReciterNames(): Set<string> {
   });
   return useMemo(() => {
     const set = new Set<string>();
-    data?.forEach((id, name) => {
-      if (!isDeadAudioId(id)) set.add(name);
+    data?.byName.forEach((entry, name) => {
+      if (isIndexEntryUsable(entry)) set.add(name);
     });
     for (const [key, id] of Object.entries(RECITER_ID_ALIASES)) {
-      if (!isDeadAudioId(id)) set.add(key);
+      const entry = data?.byId.get(id);
+      if (entry && isIndexEntryUsable(entry)) set.add(key);
     }
     return set;
   }, [data]);
@@ -185,7 +238,7 @@ export function useReciterTimings(
   reciterName: string | undefined | null,
   enabled: boolean
 ): ReciterTimings {
-  const indexQuery = useQuery<Map<string, string>>({
+  const indexQuery = useQuery<ReciterTimingsIndex>({
     queryKey: AYAH_TIMINGS_INDEX_KEY,
     staleTime: ONE_DAY,
     gcTime: ONE_DAY,
@@ -196,7 +249,7 @@ export function useReciterTimings(
 
   const datasetId = useMemo(() => {
     if (!enabled || !indexQuery.data) return null;
-    return resolveDatasetId(reciterName, indexQuery.data);
+    return resolveIndexEntry(reciterName, indexQuery.data)?.id ?? null;
   }, [enabled, indexQuery.data, reciterName]);
 
   const timingsQuery = useQuery<Map<number, DatasetSurah>>({

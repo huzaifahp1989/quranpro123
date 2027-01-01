@@ -5,6 +5,7 @@ import {
   AYAH_TIMINGS_INDEX_KEY,
   fetchReciterIndex,
   isReciterTimed,
+  type ReciterTimingsIndex,
 } from "./ayah-timings";
 
 // The app draws recitations from two sources:
@@ -125,7 +126,7 @@ export function useReciterCatalog() {
   });
 
   // Same query key as the timing hooks, so this reuses one shared index fetch.
-  const { data: timingIndex, isLoading: isIndexLoading } = useQuery<Map<string, string>>({
+  const { data: timingIndex, isLoading: isIndexLoading } = useQuery<ReciterTimingsIndex>({
     queryKey: AYAH_TIMINGS_INDEX_KEY,
     staleTime: 1000 * 60 * 60 * 24,
     gcTime: 1000 * 60 * 60 * 24,
